@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "theme-tokens",
+  "version": "1.0.0",
+  "category": "system",
+  "name": "主题令牌",
+  "summary": "一套轻量的颜色、圆角和表面层级，可直接应用到产品界面。",
+  "framework": "React",
+  "tags": ["主题", "Design Tokens", "颜色"],
+  "entry": "src/ThemeSurface.tsx",
+  "exportName": "ThemeSurface",
+  "usageChildren": "<section style={{ padding: 16, color: \"var(--surface-accent)\" }}>主题内容</section>",
+  "peerDependencies": { "react": "^19.0.0" },
+  "controls": [
+    { "key": "accent", "label": "强调色", "type": "choice", "default": "iris", "options": [
+      { "value": "iris", "label": "鸢尾紫" }, { "value": "pine", "label": "松针绿" }, { "value": "clay", "label": "陶土红" }
+    ] },
+    { "key": "radius", "label": "圆角", "type": "number", "default": 12, "min": 0, "max": 28, "step": 1 }
+  ],
+  "presets": [
+    { "id": "pine", "label": "松针绿", "values": { "accent": "pine", "radius": 8 } },
+    { "id": "clay", "label": "陶土红", "values": { "accent": "clay", "radius": 20 } }
+  ]
+}

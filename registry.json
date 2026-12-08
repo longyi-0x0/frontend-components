@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "resources": [
+    {
+      "summary": {
+        "id": "action-button",
+        "version": "1.0.0",
+        "category": "basic",
+        "name": "操作按钮",
+        "summary": "支持三种层级、三种尺寸，以及加载和禁用状态。",
+        "framework": "React",
+        "tags": [
+          "按钮",
+          "表单",
+          "键盘交互"
+        ]
+      },
+      "directory": "resources/action-button@1.0.0",
+      "files": [
+        "src/ActionButton.tsx",
+        "src/button.css",
+        "resource.json",
+        "README.md",
+        "dist/preview.js",
+        "dist/THIRD_PARTY_LICENSES.txt",
+        "dist/preview.css"
+      ],
+      "bundle": "packages/action-button@1.0.0.zip"
+    },
+    {
+      "summary": {
+        "id": "app-shell",
+        "version": "1.0.0",
+        "category": "layout",
+        "name": "应用框架",
+        "summary": "可折叠侧栏与弹性内容区，适合后台、文档和内部工具。",
+        "framework": "React",
+        "tags": [
+          "侧栏",
+          "响应式",
+          "Grid"
+        ]
+      },
+      "directory": "resources/app-shell@1.0.0",
+      "files": [
+        "src/app-shell.css",
+        "src/AppShell.tsx",
+        "resource.json",
+        "README.md",
+        "dist/preview.js",
+        "dist/THIRD_PARTY_LICENSES.txt",
+        "dist/preview.css"
+      ],
+      "bundle": "packages/app-shell@1.0.0.zip"
+    },
+    {
+      "summary": {
+        "id": "editable-table",
+        "version": "1.0.0",
+        "category": "heavy",
+        "name": "可编辑数据表格",
+        "summary": "带列排序、页码与行内编辑的表格，适合管理类界面。",
+        "framework": "React",
+        "tags": [
+          "数据表格",
+          "排序",
+          "行内编辑",
+          "分页"
+        ]
+      },
+      "directory": "resources/editable-table@1.0.0",
+      "files": [
+        "src/EditableTable.tsx",
+        "src/table.css",
+        "resource.json",
+        "README.md",
+        "dist/preview.js",
+        "dist/THIRD_PARTY_LICENSES.txt",
+        "dist/preview.css"
+      ],
+      "bundle": "packages/editable-table@1.0.0.zip"
+    },
+    {
+      "summary": {
+        "id": "theme-tokens",
+        "version": "1.0.0",
+        "category": "system",
+        "name": "主题令牌",
+        "summary": "一套轻量的颜色、圆角和表面层级，可直接应用到产品界面。",
+        "framework": "React",
+        "tags": [
+          "主题",
+          "Design Tokens",
+          "颜色"
+        ]
+      },
+      "directory": "resources/theme-tokens@1.0.0",
+      "files": [
+        "src/theme.css",
+        "src/ThemeSurface.tsx",
+        "resource.json",
+        "README.md",
+        "dist/preview.js",
+        "dist/THIRD_PARTY_LICENSES.txt",
+        "dist/preview.css"
+      ],
+      "bundle": "packages/theme-tokens@1.0.0.zip"
+    }
+  ]
+}

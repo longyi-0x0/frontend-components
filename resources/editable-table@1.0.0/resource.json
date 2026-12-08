@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "editable-table",
+  "version": "1.0.0",
+  "category": "heavy",
+  "name": "可编辑数据表格",
+  "summary": "带列排序、页码与行内编辑的表格，适合管理类界面。",
+  "framework": "React",
+  "tags": ["数据表格", "排序", "行内编辑", "分页"],
+  "entry": "src/EditableTable.tsx",
+  "exportName": "EditableTable",
+  "peerDependencies": { "react": "^19.0.0" },
+  "props": {
+    "columns": [
+      { "key": "name", "label": "项目名称", "editable": true },
+      { "key": "team", "label": "团队", "editable": true },
+      { "key": "status", "label": "状态", "editable": true }
+    ],
+    "rows": [
+      { "id": "foundry", "name": "Foundry", "team": "设计", "status": "已发布" },
+      { "id": "lumen", "name": "Lumen", "team": "平台", "status": "进行中" },
+      { "id": "paper", "name": "Paper", "team": "产品", "status": "待评审" },
+      { "id": "atlas", "name": "Atlas", "team": "工程", "status": "进行中" },
+      { "id": "orbit", "name": "Orbit", "team": "设计", "status": "待评审" }
+    ]
+  },
+  "controls": [
+    { "key": "density", "label": "显示密度", "type": "choice", "default": "normal", "options": [
+      { "value": "normal", "label": "标准" }, { "value": "compact", "label": "紧凑" }
+    ] },
+    { "key": "editable", "label": "允许行内编辑", "type": "boolean", "default": true },
+    { "key": "pageSize", "label": "每页行数", "type": "number", "default": 4, "min": 1, "max": 10, "step": 1 },
+    { "key": "initialSort", "label": "初始排序列", "type": "choice", "default": "name", "initial": true, "options": [
+      { "value": "", "label": "保持数据顺序" }, { "value": "name", "label": "项目名称" }, { "value": "team", "label": "团队" }, { "value": "status", "label": "状态" }
+    ] }
+  ],
+  "presets": [
+    { "id": "compact", "label": "紧凑", "values": { "density": "compact", "pageSize": 5 } },
+    { "id": "empty", "label": "空数据", "props": { "rows": [] } },
+    { "id": "readonly", "label": "只读", "values": { "editable": false } }
+  ]
+}

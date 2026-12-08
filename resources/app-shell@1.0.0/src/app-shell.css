@@ -1,0 +1,14 @@
+.demo-app-shell { overflow: clip; border: 1px solid #9393a357; border-radius: 14px; background: light-dark(#fff, #23212b); }
+.demo-app-shell > header { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #9393a357; }
+.demo-app-shell button { font: inherit; color: inherit; padding: 5px 10px; border: 1px solid #9393a377; border-radius: 7px; background: transparent; cursor: pointer; }
+.demo-app-shell-grid { display: grid; grid-template-columns: minmax(0, 1fr); container-type: inline-size; }
+.demo-app-shell-grid[data-open="true"] { grid-template-columns: minmax(0, var(--shell-sidebar)) minmax(0, 1fr); }
+.demo-app-shell-grid nav { padding: 10px; background: light-dark(#f5f3fa, #2d2a37); }
+.demo-app-shell-grid nav a { display: block; padding: 8px; color: inherit; text-decoration: none; border-radius: 7px; }
+.demo-app-shell-grid nav a:is(:hover, :focus-visible) { background: light-dark(#ebe6fb, #413961); }
+.demo-app-shell-content { padding: 18px; }
+@media (max-width: 440px) {
+  .demo-app-shell-grid[data-open="true"] { grid-template-columns: minmax(0, 1fr); }
+  .demo-app-shell-grid nav { display: flex; flex-wrap: wrap; gap: 4px; }
+  .demo-app-shell-grid nav[hidden] { display: none; }
+}

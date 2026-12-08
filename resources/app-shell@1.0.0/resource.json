@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "app-shell",
+  "version": "1.0.0",
+  "category": "layout",
+  "name": "应用框架",
+  "summary": "可折叠侧栏与弹性内容区，适合后台、文档和内部工具。",
+  "framework": "React",
+  "tags": ["侧栏", "响应式", "Grid"],
+  "entry": "src/AppShell.tsx",
+  "exportName": "AppShell",
+  "usageChildren": "<main>工作区内容</main>",
+  "peerDependencies": { "react": "^19.0.0" },
+  "props": { "title": "项目工作区", "links": [{ "label": "概览", "href": "#overview" }, { "label": "项目", "href": "#projects" }, { "label": "设置", "href": "#settings" }] },
+  "controls": [
+    { "key": "defaultOpen", "label": "初始侧栏展开", "type": "boolean", "default": true, "initial": true },
+    { "key": "sidebarWidth", "label": "侧栏宽度", "type": "number", "default": 184, "min": 120, "max": 256, "step": 4 }
+  ],
+  "presets": [
+    { "id": "closed", "label": "收起侧栏", "values": { "defaultOpen": false } }
+  ]
+}

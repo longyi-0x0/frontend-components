@@ -1,0 +1,21 @@
+.theme-surface {
+  --surface-accent: #5141aa;
+  --surface-on-accent: #fff;
+  --surface-canvas: #f9f8fc;
+  --surface-paper: #fff;
+  --surface-ink: #221f2f;
+  --surface-border: #e1deeb;
+  color: var(--surface-ink);
+  background: var(--surface-canvas);
+  border-radius: var(--surface-radius);
+  color-scheme: light dark;
+}
+.theme-surface[data-accent="pine"] { --surface-accent: #24634e; }
+.theme-surface[data-accent="clay"] { --surface-accent: #9d3b30; }
+html[data-theme="dark"] .theme-surface {
+  --surface-canvas: #211f29;
+  --surface-paper: #2c2936;
+  --surface-ink: #f3effb;
+  --surface-border: #464153;
+  color-scheme: dark;
+}
