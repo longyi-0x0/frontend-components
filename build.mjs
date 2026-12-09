@@ -15,7 +15,8 @@ await build({
     "manual-sort-tree": "components/manual-sort-tree/tree.ts",
     "modora-test": "components/modora-test/panel.ts",
     "personal-ledger": "components/personal-ledger/ledger.ts",
-    "plugin-manager": "components/plugin-manager/catalog.ts"
+    "plugin-manager": "components/plugin-manager/catalog.ts",
+    "system-modeling": "components/system-modeling/index.ts"
   },
   bundle: true,
   outdir: "dist",
