@@ -1,6 +1,6 @@
 # 前端组件库
 
-操作按钮、应用框架、可编辑数据表格和主题令牌从同一个入口导出。Storybook 的场景直接引用这些组件。 [Storybook 站点](https://longyi-0x0.github.io/frontend-components/)
+这里维护 Obsidian 插件实际使用的前端组件、样式和 Storybook 场景，包括跨插件组件和单个插件专用的表单、面板、组合视图。插件与 Storybook 使用同一份组件实现。插件负责接入 Obsidian 和真实数据，Storybook 用样例数据展示界面状态和交互。 [Storybook 站点](https://longyi-0x0.github.io/frontend-components/)
 
 ## 本地开发
 
