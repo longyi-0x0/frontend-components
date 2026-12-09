@@ -1,16 +1,31 @@
-# 前端组件资源库
+# 前端组件库
 
-`registry.json` 是资源目录索引。仓库包含主题令牌、应用框架、操作按钮和可编辑数据表格。各资源的源码和浏览器预览在 `resources/`，可导入和导出的 ZIP 在 `packages/`。
+操作按钮、应用框架、可编辑数据表格和主题令牌从同一个入口导出。Storybook 的场景直接引用这些组件。 [Storybook 站点](https://longyi-0x0.github.io/frontend-components/)
 
-在 Obsidian 的「前端资源库」设置中添加以下来源。
+## 本地开发
 
-```json
-[
-  {
-    "access": "public",
-    "repository": "longyi-0x0/frontend-components",
-    "ref": "main",
-    "entry": "registry.json"
-  }
-]
+1. 使用 Node.js 24 执行 `npm ci`。
+2. 执行 `npm run storybook`，打开 `http://127.0.0.1:6006/`。用于直接开发场景。
+3. 用 `npm run build:storybook` 构建静态预览。关闭开发服务器后运行 `npm run preview:storybook`，把 `http://127.0.0.1:6006/` 填入 Obsidian 的「前端资源库」。
+4. 用 `npm pack --dry-run` 检查 npm 文件。
+
+## 插件集成
+
+```sh
+npm install @longyi-0x0/frontend-components react
 ```
+
+```tsx
+import { ActionButton } from "@longyi-0x0/frontend-components";
+import "@longyi-0x0/frontend-components/styles.css";
+```
+
+组件包以 ESM 提供 JavaScript、类型和 CSS。Obsidian 插件的构建应将组件和 React 打进 `main.js`，并合入部署用的 `styles.css`。
+
+## 发布
+
+1. 在 GitHub 仓库的 Settings → Pages 将 Source 设为 GitHub Actions。
+2. 在拥有 `@longyi-0x0` scope 的 npm 账号下完成包的首次发布。然后在 npm 的包设置中添加 GitHub Actions Trusted Publisher，填写仓库 `longyi-0x0/frontend-components` 和工作流文件 `release.yml`。
+3. 发布组件改动时更新 `package.json` 和 `package-lock.json` 的版本，合并到 `main`。工作流发布尚未出现在 npm 的版本，并将当前 Storybook 构建部署到 GitHub Pages。
+
+[GitHub Pages 配置](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)

@@ -1,0 +1,70 @@
+name: Release components and Storybook
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm pack --dry-run
+      - run: npm run build:storybook
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: storybook-static
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Publish version if needed
+        shell: bash
+        run: |
+          package=$(node -p "require('./package.json').name + '@' + require('./package.json').version")
+          response=$(mktemp)
+          if npm view "$package" version --json > "$response"; then
+            echo "$package already exists."
+          elif node --input-type=module -e 'import fs from "node:fs"; process.exit(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).error?.code === "E404" ? 0 : 1)' "$response"; then
+            npm publish
+          else
+            cat "$response"
+            exit 1
+          fi
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Storybook
+        id: deployment
+        uses: actions/deploy-pages@v4
