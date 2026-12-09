@@ -40,7 +40,7 @@ export function normalizeLayouts(layouts: ModelingLayoutsInput): ModelingLayouts
 }
 
 export type StructureOwner = { type: "entity" | "connection"; id: string };
-export type ModelingSelection = StructureOwner | { type: "variable" | "loop"; id: string };
+export type ModelingSelection = StructureOwner | { type: "variable" | "loop" | "boundary" | "dependency" | "influence"; id: string };
 
 type NamedItem = { id: string; name: string; description?: string };
 

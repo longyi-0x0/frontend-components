@@ -27,3 +27,4 @@ await build({
 });
 
 await cp("components/clew/graph/licenses", "dist/clew-graph-licenses", { recursive: true });
+await cp("node_modules/lucide-react/LICENSE", "dist/system-modeling-lucide-license.txt");

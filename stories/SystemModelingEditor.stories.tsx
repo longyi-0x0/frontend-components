@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { applyModelingEdit, reconcileModelingLayouts, SystemModelingEditor, type SystemModel } from "../components/system-modeling";
+import { reconcileModelingLayouts, SystemModelingEditor, type ModelingLayouts, type SystemModel } from "../components/system-modeling";
 import { emptyModel, reservoirLayouts, reservoirModel } from "./system-modeling-fixture";
 
 const meta = {
@@ -10,15 +10,21 @@ const meta = {
   parameters: { layout: "fullscreen" },
   args: { model: reservoirModel, layouts: reservoirLayouts, onEdit: () => {}, onLayoutsChange: () => {} },
   render: function Render(args) {
-    const [model, setModel] = useState(args.model);
-    const [layouts, setLayouts] = useState(args.layouts);
+    type Document = { model: SystemModel; layouts: ModelingLayouts };
+    const [history, setHistory] = useState<{ past: Document[]; current: Document; future: Document[] }>(
+      { past: [], current: { model: args.model, layouts: args.layouts }, future: [] });
+    const { past, current, future } = history;
+    function update(document: Document) {
+      setHistory({ past: [...past, current], current: document, future: [] });
+    }
     return <div style={{ height: "100dvh" }}>
-      <SystemModelingEditor model={model} layouts={layouts} saveStatus="Storybook 样例"
-        onEdit={edit => {
-          const next = applyModelingEdit(model, edit) as SystemModel;
-          setModel(next);
-          setLayouts(reconcileModelingLayouts(next, layouts));
-        }} onLayoutsChange={setLayouts} />
+      <SystemModelingEditor model={current.model} layouts={current.layouts} history={{
+        undo: past.length ? () => setHistory({ past: past.slice(0, -1), current: past.at(-1)!, future: [current, ...future] }) : undefined,
+        redo: future.length ? () => setHistory({ past: [...past, current], current: future[0], future: future.slice(1) }) : undefined
+      }} onEdit={(_, candidate) => {
+        const model = candidate.model as SystemModel;
+        update({ model, layouts: reconcileModelingLayouts(model, candidate.layouts) });
+      }} onLayoutsChange={layouts => update({ ...current, layouts })} />
     </div>;
   }
 } satisfies Meta<typeof SystemModelingEditor>;

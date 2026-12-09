@@ -17,6 +17,8 @@ type DiagramProps = {
   scale: number;
   transferOrigins?: ReadonlyMap<string, Point>;
   onSelect?: (selection: ModelingSelection) => void;
+  editable?: boolean;
+  loopSteps?: readonly string[];
 };
 
 function label(value: string, max: number) {
@@ -47,7 +49,7 @@ function Item({ children, id, type, name, active, move, className = "", onSelect
   return (
     <g role={select ? "button" : undefined} tabIndex={select ? 0 : undefined}
       aria-label={select ? name : undefined} aria-pressed={select ? active : undefined}
-      data-diagram-item={select ? "" : undefined} data-drag-id={select && move ? id : undefined} data-item-id={id}
+      data-diagram-item={select ? "" : undefined} data-drag-id={select && move ? id : undefined} data-item-id={id} data-item-type={type}
       className={`sm-item ${active ? "is-selected" : ""} ${className}`}
       onClick={select} onKeyDown={select && (event => {
         if (event.key !== "Enter" && event.key !== " ") return;
@@ -73,7 +75,7 @@ function DelayMark({ geometry }: { geometry: ReturnType<typeof edgeGeometry> }) 
   return <path aria-label="有延迟" className="sm-delay" transform={`translate(${delay.x} ${delay.y}) rotate(${angle})`} d="m-6 4 4-8m2 8 4-8"/>;
 }
 
-export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect }: DiagramProps) {
+export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, loopSteps }: DiagramProps) {
   const marker = useId();
   const { shapes, connections } = scene;
   const isSelected = (type: ModelingSelection["type"], id: string) => selection?.type === type && selection.id === id;
@@ -123,7 +125,7 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
           const geometry = edgeGeometry(from, hub, layout.routes?.[`${connection.id}/${id}`]);
           return (
             <g key={`${connection.id}/${id}`} className={`sm-relation sm-relation-spoke ${active ? "is-selected" : ""}`}
-              data-diagram-item="" onClick={() => onSelect?.({ type: "connection", id: connection.id })}>
+              data-diagram-item="" data-item-id={connection.id} data-item-type="connection" onClick={() => onSelect?.({ type: "connection", id: connection.id })}>
               <path d={geometry.path} className="sm-relation-line"/>
               <path d={geometry.path} className="sm-hit-line"/>
             </g>
@@ -141,6 +143,7 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
           const active = isSelected("variable", flow.variableId);
           return (
             <g key={flow.variableId} className={`sm-pipe ${active ? "is-selected" : activeLoop ? "is-muted" : ""}`} data-diagram-item=""
+              data-item-id={flow.variableId} data-item-type="variable"
               onClick={() => onSelect?.({ type: "variable", id: flow.variableId })}>
               {parts.map((part, i) => (
                 <g key={i}>
@@ -160,24 +163,43 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
           const to = shapes.get(link.to);
           if (!from || !to) return null;
           const geometry = edgeGeometry(from, to, route, sharesPipe ? 0 : 5);
-          if (!influence) {
-            return <path key={`dependency/${dependency?.id}`} data-dependency-id={dependency?.id}
-              className={`sm-dependency ${activeLoop ? "is-muted" : ""}`} d={geometry.path} markerEnd={arrow}/>;
-          }
+          const endpointName = (id: string) => model.variables.find(variable => variable.id === id)?.name ?? id;
+          const edgeLabel = editable ? `${endpointName(link.from)} → ${endpointName(link.to)}` : "";
+          const dependencyLine = <path data-dependency-id={dependency?.id} className={`sm-dependency ${activeLoop ? "is-muted" : ""}`} d={geometry.path} markerEnd={arrow}/>;
+          if (!influence && dependency) return editable ? (
+            <Item key={`dependency/${dependency.id}`} id={dependency.id} type="dependency" name={`计算依赖 ${edgeLabel}`}
+              active={isSelected("dependency", dependency.id)} onSelect={onSelect}>
+              {dependencyLine}<path className="sm-hit-line" d={geometry.path}/>
+            </Item>
+          ) : <React.Fragment key={`dependency/${dependency.id}`}>{dependencyLine}</React.Fragment>;
+          if (!influence) return null;
           const signAnchor = geometry.pointAt(route?.labelAt ?? 0.76);
           const dx = geometry.end.x - geometry.start.x;
           const dy = geometry.end.y - geometry.start.y;
           const length = Math.hypot(dx, dy) || 1;
           const sign = sharesPipe ? { x: signAnchor.x + dy / length * 15, y: signAnchor.y - dx / length * 15 } : signAnchor;
-          const highlighted = reached.has(influence.id);
+          const highlighted = reached.has(influence.id) || loopSteps?.includes(influence.id);
+          const causalPath = <path className="sm-causal-line" d={geometry.path} markerEnd={sharesPipe && !highlighted ? undefined : arrow}/>;
+          const signMark = <>
+            {sharesPipe && <line className="sm-sign-leader" x1={signAnchor.x} y1={signAnchor.y} x2={sign.x} y2={sign.y}/>}
+            {influence.delay && <DelayMark geometry={geometry}/>}
+            <circle className="sm-sign" cx={sign.x} cy={sign.y} r="9"/>
+            <text className="sm-sign-text" x={sign.x} y={sign.y} dy=".34em" textAnchor="middle">{influence.sign}</text>
+          </>;
           return (
             <g key={`influence/${influence.id}`} data-influence-id={influence.id} data-dependency-id={dependency?.id}
               className={`sm-causal ${dependency ? "is-dependency" : ""} ${sharesPipe ? "shares-pipe" : ""} ${highlighted ? "is-highlighted" : activeLoop ? "is-muted" : ""}`}>
-              <path className="sm-causal-line" d={geometry.path} markerEnd={sharesPipe && !highlighted ? undefined : arrow}/>
-              {sharesPipe && <line className="sm-sign-leader" x1={signAnchor.x} y1={signAnchor.y} x2={sign.x} y2={sign.y}/>}
-              {influence.delay && <DelayMark geometry={geometry}/>}
-              <circle className="sm-sign" cx={sign.x} cy={sign.y} r="9"/>
-              <text className="sm-sign-text" x={sign.x} y={sign.y} dy=".34em" textAnchor="middle">{influence.sign}</text>
+              {editable ? <>
+                {dependency && <Item id={dependency.id} type="dependency" name={`计算依赖 ${edgeLabel}`}
+                  active={isSelected("dependency", dependency.id)} onSelect={onSelect}>
+                  {causalPath}{!sharesPipe && <path className="sm-hit-line" d={geometry.path}/>}
+                </Item>}
+                <Item id={influence.id} type="influence" name={`因果影响 ${edgeLabel} (${influence.sign})`}
+                  active={isSelected("influence", influence.id)} onSelect={onSelect}>
+                  {!dependency && <>{causalPath}{!sharesPipe && <path className="sm-hit-line" d={geometry.path}/>}</>}
+                  {signMark}<circle className="sm-hit-area" cx={sign.x} cy={sign.y} r="15"/>
+                </Item>
+              </> : <>{causalPath}{signMark}</>}
             </g>
           );
         })}
@@ -224,9 +246,8 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
       {view === "variables" && model.boundaries.map(boundary => {
         const shape = shapes.get(boundary.id);
         if (!shape) return null;
-        return (
-          <g key={boundary.id} transform={`translate(${shape.x} ${shape.y})`} className={`sm-boundary ${activeLoop ? "is-muted" : ""}`}
-            data-drag-id={boundary.id} role="img" aria-label={boundary.name}>
+        const glyph = (
+          <g transform={`translate(${shape.x} ${shape.y})`} className={`sm-boundary ${activeLoop ? "is-muted" : ""}`}>
             <title>{boundary.name}</title>
             <circle className="sm-boundary-halo" r="35"/>
             <circle className="sm-boundary-ring" r="30"/>
@@ -237,6 +258,10 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
             {unitVisible && <text className="sm-boundary-type" y="73" textAnchor="middle">{boundary.kind === "source" ? "系统来源" : "系统去向"}</text>}
           </g>
         );
+        return editable ? (
+          <Item key={boundary.id} id={boundary.id} type="boundary" name={boundary.name} move
+            active={isSelected("boundary", boundary.id)} onSelect={onSelect}>{glyph}</Item>
+        ) : <g key={boundary.id} data-drag-id={boundary.id} role="img" aria-label={boundary.name}>{glyph}</g>;
       })}
 
       {view !== "structure" && owner && selection && !transferOrigins && (

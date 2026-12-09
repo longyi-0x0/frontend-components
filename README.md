@@ -26,7 +26,7 @@ import "@lonyi/frontend-components/styles.css";
 
 从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `layouts` 渲染图形。模型参数存放在 `model.parameters`。用 `view` 指定要素关系图 `structure` 或变量图 `variables`，用 `zoom` 设置适应比例的倍数，用 `selection` 设置选中项。交互变化通过 `onSelectionChange` 和 `onLayoutsChange` 返回。也可以传入 `initialLayouts`，由组件保存拖动后的布局。Storybook 的参数在预览区外通过 Controls 配置。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
 
-需要编辑时，从 `@lonyi/frontend-components/system-modeling` 导入 `SystemModelingEditor`，并加载 `@lonyi/frontend-components/system-modeling.css`。属性面板通过 `onEdit` 提交单项修改，画板通过 `onLayoutsChange` 提交拖动后的布局。调用方负责验证修改和保存文件，可用 `reconcileModelingLayouts` 为新节点生成坐标。 [编辑器场景](stories/SystemModelingEditor.stories.tsx)
+需要编辑时，从 `@lonyi/frontend-components/system-modeling` 导入 `SystemModelingEditor`，并加载 `@lonyi/frontend-components/system-modeling.css`。工具栏支持点按放置和拖动连线，选中对象后可从画布打开详情。`onEdit(edit, candidate)` 提供待验证的模型与布局，流量变量和对应管线作为一次修改提交。`onLayoutsChange` 返回拖动后的布局。调用方负责验证、保存和提供 `history.undo`、`history.redo`，可用 `reconcileModelingLayouts` 整理布局。 [编辑器场景](stories/SystemModelingEditor.stories.tsx)
 
 同一张变量图在 `layouts.variables` 中存放节点坐标，管线、计算依赖和因果回路共用这些节点。兼容旧版 `sfd` 和 `cld` 布局输入，导入时以 `sfd` 的节点位置为主，补入仅存在于 `cld` 的节点，拖动后通过 `onLayoutsChange` 返回合并后的布局。
 

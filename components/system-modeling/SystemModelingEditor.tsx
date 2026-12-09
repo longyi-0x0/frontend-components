@@ -1,295 +1,358 @@
-import React, { useState, type FormEvent } from "react";
+import React, { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowRight, BetweenHorizontalEnd, ChevronDown, CircleDot, Focus, GitBranch, Hand, ListTree, Minus,
+  MousePointer2, Plus, Redo2, Repeat2, Square, Undo2, X, type LucideIcon } from "lucide-react";
 import { SystemModelingCanvas } from "./SystemModelingCanvas";
-import { modelingCollections, modelingItemId, type ModelingCollection, type ModelingEdit } from "./editor-model";
-import { variableLabels, type ModelingLayouts, type ModelingSelection, type ModelingView, type SystemModel } from "./model";
+import { applyModelingEdit, applyModelingPositions, modelingCollections, modelingItemId, type ModelingEdit } from "./editor-model";
+import { connectEdit, eligibleEndpoints, isConnection, isPlacement, loopEdit, placementEdit, type EditorTool, type PlacementTool } from "./editor-tools";
+import { selectionOwner } from "./ownership";
+import { itemLabel, labels, ModelForm, type EditorCollection } from "./ModelingInspectorForm";
+import { type ModelingLayouts, type ModelingSelection, type ModelingView, type Point, type StructureOwner, type SystemModel } from "./model";
 import "./system-modeling-editor.css";
 
-const labels: Record<ModelingCollection | "model", string> = {
-  model: "模型", entities: "实体", connections: "结构连接", variables: "变量", boundaries: "来源与去向",
-  flows: "流量管线", dependencies: "计算依赖", influences: "因果影响", loops: "反馈回路", parameters: "参数"
+const selectionCollections = { entity: "entities", connection: "connections", variable: "variables", loop: "loops",
+  boundary: "boundaries", dependency: "dependencies", influence: "influences" } as const;
+
+type ToolButtonProps = { label: string; icon: LucideIcon; onClick: () => void; pressed?: boolean; disabled?: boolean; text?: boolean };
+function ToolButton({ label, icon: Icon, onClick, pressed, disabled, text }: ToolButtonProps) {
+  return <button type="button" className="sme-tool" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick}>
+    <Icon size={17} aria-hidden="true" />{text && <span>{label}</span>}
+  </button>;
+}
+
+const toolItems: Record<EditorTool, { label: string; icon: LucideIcon }> = {
+  select: { label: "选择", icon: MousePointer2 }, pan: { label: "平移", icon: Hand },
+  entity: { label: "实体", icon: Square }, stock: { label: "存量", icon: Square }, auxiliary: { label: "辅助变量", icon: CircleDot },
+  source: { label: "来源", icon: ArrowRight }, sink: { label: "去向", icon: ArrowRight },
+  relation: { label: "连接", icon: BetweenHorizontalEnd }, pipe: { label: "流量管线", icon: ArrowRight },
+  dependency: { label: "计算依赖", icon: ArrowRight }, influence: { label: "因果影响", icon: GitBranch }, loop: { label: "反馈回路", icon: Repeat2 }
 };
-const selectionTypes = { entities: "entity", connections: "connection", variables: "variable", loops: "loop" } as const;
-const selectionCollections = { entity: "entities", connection: "connections", variable: "variables", loop: "loops" } as const;
 
-type EditorCollection = ModelingCollection | "model";
-type Option = { value: string; label: string };
-type Field = {
-  name: string;
-  label: string;
-  type?: "number" | "textarea" | "checkbox" | "select" | "ordered" | "properties" | "parameter" | "owner";
-  options?: Option[];
-  required?: boolean;
-};
-const nameField: Field = { name: "name", label: "名称", required: true };
-const descriptionField: Field = { name: "description", label: "说明", type: "textarea" };
-const unitField: Field = { name: "unit", label: "单位" };
-const valueField: Field = { name: "defaultValue", label: "默认值", type: "parameter" };
-const signOptions = [{ value: "+", label: "正向 (+)" }, { value: "−", label: "负向 (−)" }];
+type Inspector = { kind: "outline" } | { kind: "parameters"; owner: StructureOwner }
+  | { kind: "item"; collection: EditorCollection; id: string; draft?: Record<string, unknown>; back?: StructureOwner };
+type Pending = { kind: "placement"; tool: PlacementTool; point: Point; viewport: Point }
+  | { kind: "pipe"; from: string; to: string };
 
-function namedOptions(items: readonly { id: string; name: string }[]): Option[] {
-  return items.map(item => ({ value: item.id, label: item.name }));
-}
-
-function itemLabel(model: SystemModel, collection: EditorCollection, id: string) {
-  if (collection === "model") return model.name;
-  const item = model[collection].find(candidate => modelingItemId(candidate) === id);
-  if (!item) return id;
-  if ("name" in item) return item.name;
-  const nameOf = (endpoint: string) => model.variables.find(variable => variable.id === endpoint)?.name
-    ?? model.boundaries.find(boundary => boundary.id === endpoint)?.name ?? endpoint;
-  if ("variableId" in item) return `${nameOf(item.variableId)} · ${nameOf(item.from)} → ${nameOf(item.to)}`;
-  return `${nameOf(item.from)} → ${nameOf(item.to)}${"sign" in item ? ` (${item.sign})` : ""}`;
-}
-
-function fieldsFor(model: SystemModel, collection: EditorCollection, editing: boolean, currentId: string): Field[] {
-  const named = [nameField, descriptionField];
-  const select = (name: string, label: string, options: Option[]): Field => ({ name, label, options, type: "select", required: true });
-  const ordered = (name: string, label: string, options: Option[]): Field => ({ name, label, options, type: "ordered" });
-  const endpoint = (name: string, label: string, options = namedOptions(model.variables)) => select(name, label, options);
-  const owner: Field = { name: "owner", label: "归属", type: "owner", required: true, options: [
-    ...model.entities.map(item => ({ value: JSON.stringify({ type: "entity", id: item.id }), label: `实体 · ${item.name}` })),
-    ...model.connections.map(item => ({ value: JSON.stringify({ type: "connection", id: item.id }), label: `连接 · ${item.name}` }))
-  ] };
-  switch (collection) {
-    case "model": return named;
-    case "entities": return [...named, { name: "category", label: "类别" }];
-    case "connections": return [...named, ordered("participantIds", "参与实体", namedOptions(model.entities)),
-      { name: "properties", label: "属性", type: "properties" }];
-    case "variables": return [...named,
-      select("kind", "类型", Object.entries(variableLabels).map(([value, label]) => ({ value, label }))), owner, unitField,
-      { name: "initialValue", label: "初始值", type: "number" }, { name: "fill", label: "存量图标填充比例 (0–1)", type: "number" },
-      { name: "formula", label: "公式", type: "textarea" }];
-    case "boundaries": return [...named, select("kind", "类型", [{ value: "source", label: "来源" }, { value: "sink", label: "去向" }])];
-    case "flows": return [
-      ...(editing ? [] : [select("variableId", "流量变量", namedOptions(model.variables.filter(variable => variable.kind === "flow"
-        && !model.flows.some(flow => flow.variableId === variable.id && flow.variableId !== currentId))))]),
-      endpoint("from", "起点", namedOptions([...model.variables.filter(variable => variable.kind === "stock"), ...model.boundaries.filter(item => item.kind === "source")])),
-      endpoint("to", "终点", namedOptions([...model.variables.filter(variable => variable.kind === "stock"), ...model.boundaries.filter(item => item.kind === "sink")]))];
-    case "dependencies": return [endpoint("from", "来源变量"), endpoint("to", "依赖变量")];
-    case "influences": return [endpoint("from", "原因变量"), endpoint("to", "结果变量"), select("sign", "方向", signOptions),
-      { name: "delay", label: "存在延迟", type: "checkbox" }];
-    case "loops": return [...named, { name: "label", label: "回路标识", required: true },
-      select("kind", "类型", [{ value: "R", label: "增强回路 (R)" }, { value: "B", label: "平衡回路 (B)" }]),
-      ordered("influenceIds", "按顺序选择因果影响", model.influences.map(item => ({ value: item.id, label: itemLabel(model, "influences", item.id) })))];
-    case "parameters": return [...named, owner, unitField, valueField, ordered("variableIds", "关联变量", namedOptions(model.variables))];
-  }
-}
-
-function readField(data: FormData, field: Field) {
-  const { name, type } = field;
-  const value = String(data.get(name) ?? "");
-  switch (type) {
-    case "ordered": return data.getAll(name).map(String);
-    case "properties": {
-      const values = data.getAll(`${name}-value`);
-      return data.getAll(`${name}-name`).map((key, index) => ({ name: String(key).trim(), value: String(values[index]) }));
-    }
-    case "number": return value === "" ? undefined : Number(value);
-    case "parameter": return data.get(`${name}-type`) === "number" ? Number(value) : value;
-    case "checkbox": return data.has(name);
-    case "owner": return value ? JSON.parse(value) : undefined;
-    case "textarea": return value || undefined;
-    default: return name === "unit" ? value.trim() : value.trim() || undefined;
-  }
-}
-
-function OrderedField({ field, initial }: { field: Field; initial: string[] }) {
-  const [values, setValues] = useState(initial);
-  const available = (field.options ?? []).filter(item => !values.includes(item.value));
-  return <div className="sme-field">
-    <span>{field.label}</span>
-    {values.map((value, index) => <div className="sme-row" key={value}>
-      <input name={field.name} value={value} type="hidden" />
-      <span>{field.options?.find(item => item.value === value)?.label ?? value}</span>
-      <button type="button" aria-label={`上移第 ${index + 1} 项`} disabled={index === 0} onClick={() => {
-        const next = [...values];
-        [next[index - 1], next[index]] = [next[index], next[index - 1]];
-        setValues(next);
-      }}>上移</button>
-      <button type="button" aria-label={`移除第 ${index + 1} 项`} onClick={() => setValues(values.filter(item => item !== value))}>移除</button>
-    </div>)}
-    <select aria-label={`添加${field.label}`} value="" disabled={!available.length} onChange={event => setValues([...values, event.target.value])}>
-      <option value="">{available.length ? "添加一项…" : "没有可添加的项"}</option>
-      {available.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </div>;
-}
-
-function PropertiesField({ field, initial }: { field: Field; initial: { name: string; value: string }[] }) {
-  const [items, setItems] = useState(() => initial.map((item, id) => ({ ...item, id })));
-  const [nextId, setNextId] = useState(initial.length);
-  return <div className="sme-field">
-    <span>{field.label}</span>
-    {items.map(item => <div className="sme-row sme-property" key={item.id}>
-      <input name={`${field.name}-name`} aria-label="属性名称" placeholder="名称" required defaultValue={item.name} />
-      <textarea rows={1} name={`${field.name}-value`} aria-label="属性值" placeholder="值" defaultValue={item.value} />
-      <button type="button" onClick={() => setItems(items.filter(row => row.id !== item.id))}>移除</button>
-    </div>)}
-    <button type="button" onClick={() => {
-      setItems([...items, { name: "", value: "", id: nextId }]);
-      setNextId(nextId + 1);
-    }}>添加属性</button>
-  </div>;
-}
-
-function ParameterField({ field, initial }: { field: Field; initial: unknown }) {
-  const [type, setType] = useState(typeof initial === "string" ? "text" : "number");
-  const [value, setValue] = useState(String(initial ?? ""));
-  return <div className="sme-field">
-    <span>{field.label}</span>
-    <div className="sme-row">
-      <select aria-label="默认值类型" name={`${field.name}-type`} value={type} onChange={event => setType(event.target.value)}>
-        <option value="number">数值</option><option value="text">文本</option>
-      </select>
-      {type === "number" ? <input aria-label={field.label} name={field.name} type="number" step="any" required
-        value={value} onChange={event => setValue(event.target.value)} />
-        : <textarea aria-label={field.label} name={field.name} rows={1} value={value} onChange={event => setValue(event.target.value)} />}
-    </div>
-  </div>;
-}
-
-function FormField({ field, initial }: { field: Field; initial: unknown }) {
-  const { name, type, label, options, required } = field;
-  if (type === "ordered") return <OrderedField field={field} initial={Array.isArray(initial) ? initial : []} />;
-  if (type === "properties") return <PropertiesField field={field} initial={Array.isArray(initial) ? initial : []} />;
-  if (type === "parameter") return <ParameterField field={field} initial={initial} />;
-  if (type === "checkbox") return <label className="sme-row"><input type="checkbox" name={name} defaultChecked={initial === true} /> {label}</label>;
-  const text = String(initial ?? "");
-  return <label className="sme-field">
-    <span>{label}</span>
-    {options ? <select name={name} required={required} defaultValue={type === "owner" && initial ? JSON.stringify(initial) : text}>
-      <option value="">请选择…</option>
-      {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select> : type === "textarea" ? <textarea name={name} rows={2} defaultValue={text} />
-      : <input name={name} required={required} type={type ?? "text"} step={type === "number" ? "any" : undefined} defaultValue={text} />}
+function OwnerSearch({ model, value, onChange }: { model: SystemModel; value: StructureOwner | undefined; onChange: (owner?: StructureOwner) => void }) {
+  const id = useId();
+  const owners = [...model.entities.map(item => ({ ...item, type: "entity" as const })), ...model.connections.map(item => ({ ...item, type: "connection" as const }))];
+  const options = owners.map(owner => {
+    const prefix = owner.type === "entity" ? "实体" : "连接";
+    const duplicate = owners.some(item => item.id !== owner.id && item.type === owner.type && item.name === owner.name);
+    return { owner, label: `${owner.name} · ${prefix}${duplicate ? ` · ${owner.id}` : ""}` };
+  });
+  const [query, setQuery] = useState(() => options.find(option => option.owner.id === value?.id)?.label ?? "");
+  return <label className="sme-compact-field"><span>归属</span>
+    <input aria-label="搜索归属" placeholder="搜索实体或连接" list={id} value={query} onChange={event => {
+      const search = event.target.value;
+      const picked = options.find(option => option.label === search)?.owner;
+      setQuery(search);
+      onChange(picked && { type: picked.type, id: picked.id });
+    }} />
+    <datalist id={id}>{options.map(option => <option value={option.label} key={option.owner.id} />)}</datalist>
   </label>;
 }
 
-function ModelForm({ model, collection, id, item, onEdit, onDone, onCancel }: {
-  model: SystemModel;
-  collection: EditorCollection;
-  id: string;
-  item: Record<string, unknown> | undefined;
-  onEdit: (edit: ModelingEdit) => void;
-  onDone: (id: string) => void;
-  onCancel: () => void;
+function CreateAtPoint({ pending, model, defaultOwner, onCreate, onCancel }: {
+  pending: Pending; model: SystemModel; defaultOwner?: StructureOwner;
+  onCreate: (name: string, owner?: StructureOwner) => void; onCancel: () => void;
 }) {
+  const needsOwner = pending.kind === "pipe" || pending.tool === "stock" || pending.tool === "auxiliary";
+  const [owner, setOwner] = useState(defaultOwner);
   const [error, setError] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const fields = fieldsFor(model, collection, Boolean(item), id);
+  const label = pending.kind === "pipe" ? "流量" : toolItems[pending.tool].label;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const value = { ...item };
-    for (const field of fields) {
-      const input = readField(form, field);
-      if (input === undefined) delete value[field.name];
-      else value[field.name] = input;
-    }
-    if (collection !== "flows" && collection !== "model") value.id = id;
-    const itemId = collection === "flows" ? String(value.variableId) : id;
-    try {
-      onEdit({ collection, id: itemId, value });
-      setError("");
-      onDone(itemId);
-    } catch (issue) {
-      setError(issue instanceof Error ? issue.message : String(issue));
-    }
+    const name = String(new FormData(event.currentTarget).get("name") ?? "").trim();
+    if (!name) return setError("请输入名称。");
+    if (needsOwner && !owner) return setError("请从搜索结果选择归属。");
+    try { onCreate(name, owner); }
+    catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
   }
-  function deleteItem() {
-    if (!confirmDelete) return setConfirmDelete(true);
-    try {
-      onEdit({ collection, id, value: null });
-      onCancel();
-    } catch (issue) {
-      setConfirmDelete(false);
-      setError(issue instanceof Error ? issue.message : String(issue));
-    }
-  }
-  return <form className="sme-form" onSubmit={submit}>
-    {fields.map(field => <FormField key={field.name} field={field} initial={item?.[field.name]} />)}
-    {error && <div className="sme-error" role="alert">{error}</div>}
-    <div className="sme-row">
-      <button type="submit" className="mod-cta">{item ? "应用修改" : "添加"}</button>
-      {collection !== "model" && <button type="button" onClick={onCancel}>返回列表</button>}
-      {item && collection !== "model" && <button type="button" className="sme-delete" onClick={deleteItem}>
-        {confirmDelete ? "确认删除" : "删除"}
-      </button>}
+  return <form className="sme-create sme-surface" onSubmit={submit} style={pending.kind === "placement" ? {
+    "--sme-anchor-x": `${pending.viewport.x}px`, "--sme-anchor-y": `${pending.viewport.y}px`
+  } as React.CSSProperties : undefined}>
+    <div className="sme-create-row">
+      <input autoFocus aria-label={`${label}名称`} name="name" placeholder={`${label}名称`} required />
+      <button type="submit" className="sme-primary">创建</button>
+      <ToolButton icon={X} label="取消创建" onClick={onCancel} />
     </div>
+    {needsOwner && !defaultOwner && <OwnerSearch model={model} value={owner} onChange={setOwner} />}
+    {error && <div className="sme-form-error" role="alert">{error}</div>}
+  </form>;
+}
+
+function Rename({ name, onSave, onCancel }: { name: string; onSave: (name: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(name);
+  const finished = useRef(false);
+  function save() {
+    if (finished.current) return;
+    finished.current = true;
+    if (text.trim()) onSave(text.trim());
+    else onCancel();
+  }
+  return <form className="sme-rename sme-surface" onSubmit={event => { event.preventDefault(); save(); }}>
+    <input autoFocus aria-label="名称" value={text} onFocus={event => event.currentTarget.select()} onChange={event => setText(event.target.value)}
+      onBlur={save} onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        finished.current = true;
+        event.stopPropagation();
+        onCancel();
+      }} />
   </form>;
 }
 
 export type SystemModelingEditorProps = {
   model: SystemModel;
   layouts: ModelingLayouts;
-  onEdit: (edit: ModelingEdit) => void;
+  onEdit: (edit: ModelingEdit, candidate: { model: unknown; layouts: ModelingLayouts }) => void;
   onLayoutsChange: (layouts: ModelingLayouts) => void;
+  history?: { undo?: () => void; redo?: () => void };
   saveStatus?: string;
 };
 
-export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, saveStatus }: SystemModelingEditorProps) {
+export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, history, saveStatus }: SystemModelingEditorProps) {
   const [view, setView] = useState<ModelingView>("structure");
   const [selection, setSelection] = useState<ModelingSelection | null>(null);
+  const [lastOwner, setLastOwner] = useState<StructureOwner>();
   const [zoom, setZoom] = useState(1);
   const [frame, setFrame] = useState(0);
-  const [collection, setCollection] = useState<EditorCollection>("entities");
-  const [id, setId] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(true);
-  const modelItem = collection === "model" ? model : id && !creating ? model[collection].find(item => modelingItemId(item) === id) : undefined;
-  const formId = collection === "model" ? model.id : id;
-  function showItem(nextCollection: EditorCollection, nextId: string | null, create = false) {
-    setCollection(nextCollection);
-    setId(nextId);
-    setCreating(create);
-    setPanelOpen(true);
-    const type = nextCollection in selectionTypes ? selectionTypes[nextCollection as keyof typeof selectionTypes] : null;
-    setSelection(type && nextId && !create ? { type, id: nextId } : null);
+  const [tool, setTool] = useState<EditorTool>("select");
+  const [inspector, setInspector] = useState<Inspector | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [more, setMore] = useState(false);
+  const [from, setFrom] = useState<string>();
+  const [pending, setPending] = useState<Pending>();
+  const [loopSteps, setLoopSteps] = useState<string[]>([]);
+  const [error, setError] = useState("");
+  const editorRef = useRef<HTMLDivElement>(null);
+  const mainTools: EditorTool[] = view === "structure" ? ["select", "pan", "entity", "relation"] : ["select", "pan", "stock", "auxiliary", "pipe", "influence"];
+  const extraTools: EditorTool[] = view === "structure" ? [] : ["source", "sink", "dependency", "loop"];
+  const endpoints = isConnection(tool) ? eligibleEndpoints(model, tool) : undefined;
+  const selectedCollection = selection ? selectionCollections[selection.type] : undefined;
+  const selected = selection && selectedCollection ? model[selectedCollection].find(item => modelingItemId(item) === selection.id) : undefined;
+  const graphSelection = selected ? selection : null;
+  const quickLink = view === "structure" && graphSelection?.type === "entity" ? "relation"
+    : view === "variables" && selected && "kind" in selected && (selected.kind === "stock" || selected.kind === "source") ? "pipe"
+    : view === "variables" && graphSelection?.type === "variable" ? "influence" : undefined;
+  const activeOwner = selectionOwner(model, graphSelection);
+  const retainedOwner = activeOwner ?? selectionOwner(model, lastOwner ?? null);
+  const soleOwner: StructureOwner | undefined = model.entities.length + model.connections.length === 1
+    ? model.entities[0] ? { type: "entity", id: model.entities[0].id } : { type: "connection", id: model.connections[0].id } : undefined;
+  const defaultOwner = retainedOwner ? { type: retainedOwner.type, id: retainedOwner.id } : soleOwner;
+  const lastLoopEdge = model.influences.find(link => link.id === loopSteps.at(-1));
+  const hint = pending ? "" : isPlacement(tool) ? `点击画布放置${toolItems[tool].label}`
+    : isConnection(tool) ? from ? "选择终点" : "从起点拖线，或依次点击两个端点"
+    : tool === "loop" ? lastLoopEdge ? `已选 ${loopSteps.length} 段 · 继续选择下一段影响` : "按回路方向选择因果影响"
+    : tool === "select" && !Object.keys(layouts[view].nodes).length ? `选择工具栏中的${view === "structure" ? "实体" : "存量"}开始建模` : "";
+
+  function commit(edit: ModelingEdit) {
+    onEdit(edit, { model: applyModelingEdit(model, edit), layouts: applyModelingPositions(layouts, edit) });
   }
-  return <div className="sme-editor">
-    <header className="sme-toolbar">
-      <div className="sme-row" aria-label="画板视图">
-        <button type="button" aria-pressed={view === "structure"} onClick={() => setView("structure")}>系统要素层</button>
-        <button type="button" aria-pressed={view === "variables"} onClick={() => setView("variables")}>变量图</button>
+
+  function chooseTool(next: EditorTool) {
+    setTool(next);
+    setFrom(undefined);
+    setPending(undefined);
+    setLoopSteps([]);
+    setRenaming(false);
+    setMore(false);
+    setError("");
+    if (next !== "select") setInspector(null);
+  }
+
+  function selectItem(next: ModelingSelection | null) {
+    setSelection(next);
+    setRenaming(false);
+    const owner = selectionOwner(model, next);
+    if (owner) setLastOwner({ type: owner.type, id: owner.id });
+    if (inspector?.kind === "item" && !inspector.draft && next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id });
+    else if (inspector?.kind !== "outline") setInspector(null);
+  }
+
+  function connected(fromId: string, toId: string) {
+    if (!isConnection(tool) || !endpoints?.end.has(toId)) return;
+    try {
+      if ((tool === "relation" || tool === "pipe") && fromId === toId) throw Error("请选择不同的终点。");
+      const endpointOwner = model.variables.find(item => item.id === fromId)?.owner ?? model.variables.find(item => item.id === toId)?.owner;
+      const owner = defaultOwner ?? endpointOwner;
+      if (tool === "pipe" && !owner) {
+        setPending({ kind: "pipe", from: fromId, to: toId });
+        return;
+      }
+      const next = connectEdit(model, layouts, tool, fromId, toId, crypto.randomUUID(), owner);
+      commit(next.edit);
+      chooseTool("select");
+      setSelection(next.selection);
+    } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
+  }
+
+  function completePending(name: string, owner?: StructureOwner) {
+    if (!pending) return;
+    const id = crypto.randomUUID();
+    if (pending.kind === "placement") {
+      const next = placementEdit(pending.tool, id, name, pending.point, owner);
+      commit(next.edit);
+      setSelection(next.selection);
+    } else {
+      const next = connectEdit(model, layouts, "pipe", pending.from, pending.to, id, owner);
+      if (next.edit.collection !== "batch") return;
+      const [variable, pipe] = next.edit.edits;
+      commit({ ...next.edit, edits: [{ ...variable, value: { ...variable.value, name } }, pipe] });
+      setSelection(next.selection);
+    }
+    if (owner) setLastOwner(owner);
+    chooseTool("select");
+    editorRef.current?.focus();
+  }
+
+  function canvasSelection(next: ModelingSelection | null) {
+    if (tool === "select") return selectItem(next);
+    if (!next || pending) return;
+    if (isConnection(tool)) {
+      if (from) connected(from, next.id);
+      else if (endpoints?.start.has(next.id)) setFrom(next.id);
+      return;
+    }
+    if (tool !== "loop" || next.type !== "influence") return;
+    const influence = model.influences.find(link => link.id === next.id);
+    if (!influence || loopSteps.includes(next.id)) return;
+    if (lastLoopEdge && lastLoopEdge.to !== influence.from) { setError("下一段影响需要从上一段的终点出发。"); return; }
+    const steps = [...loopSteps, next.id];
+    const edit = loopEdit(model, layouts, steps);
+    if (edit) {
+      try { commit(edit); chooseTool("select"); setSelection({ type: "loop", id: edit.id }); }
+      catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
+    } else { setError(""); setLoopSteps(steps); }
+  }
+
+  function keydown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      chooseTool("select");
+      setInspector(null);
+      editorRef.current?.focus();
+      return;
+    }
+    if ((event.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
+    if ((event.metaKey || event.ctrlKey) && ["z", "y"].includes(event.key.toLowerCase())) {
+      const action = event.shiftKey || event.key.toLowerCase() === "y" ? history?.redo : history?.undo;
+      if (action) { event.preventDefault(); event.stopPropagation(); chooseTool("select"); action(); }
+    } else if (!event.metaKey && !event.ctrlKey && !event.altKey && (event.key === "v" || event.key === "h")) {
+      chooseTool(event.key === "v" ? "select" : "pan");
+    }
+  }
+
+  function showDetails(nextCollection: EditorCollection, id: string, draft?: Record<string, unknown>, back?: StructureOwner) {
+    setRenaming(false);
+    setInspector({ kind: "item", collection: nextCollection, id, draft, back });
+  }
+
+  function renderInspector(): ReactNode {
+    if (!inspector) return null;
+    const heading = inspector.kind === "outline" ? "模型对象" : inspector.kind === "parameters" ? "参数" : labels[inspector.collection];
+    let content: ReactNode;
+    if (inspector.kind === "outline") {
+      content = <><button type="button" className="sme-list-item" onClick={() => showDetails("model", model.id)}>{model.name}</button>
+        {modelingCollections.map(collection => model[collection].length > 0 && <details className="sme-outline-section" key={collection}>
+          <summary>{labels[collection]} <span>{model[collection].length}</span></summary>
+          {model[collection].map(item => {
+            const id = modelingItemId(item);
+            return <button type="button" key={id} className="sme-list-item" onClick={() => {
+              const type = (Object.keys(selectionCollections) as ModelingSelection["type"][]).find(key => selectionCollections[key] === collection);
+              setSelection(type ? { type, id } : null);
+              showDetails(collection, id);
+            }}>{itemLabel(model, collection, id)}</button>;
+          })}
+        </details>)}</>;
+    } else if (inspector.kind === "parameters") {
+      const owner = inspector.owner;
+      const parameters = model.parameters.filter(parameter => parameter.owner.type === owner.type && parameter.owner.id === owner.id);
+      content = <>{parameters.map(parameter => <button type="button" key={parameter.id} className="sme-list-item"
+        onClick={() => showDetails("parameters", parameter.id, undefined, owner)}>{parameter.name}<small>{parameter.defaultValue} {parameter.unit}</small></button>)}
+        <button type="button" className="sme-list-item" onClick={() => showDetails("parameters", crypto.randomUUID(), { owner }, owner)}><Plus size={15} />添加参数</button></>;
+    } else {
+      const { collection, id, draft, back } = inspector;
+      const record = collection === "model" ? model : model[collection].find(item => modelingItemId(item) === id);
+      const pipe = collection === "variables" && model.flows.find(flow => flow.variableId === id);
+      const restore = () => setInspector(back ? { kind: "parameters", owner: back } : null);
+      content = <>{pipe && <button type="button" className="sme-list-item" onClick={() => showDetails("flows", id)}>管线起点与终点<ArrowRight size={14} /></button>}
+        {(record || draft) && <ModelForm key={`${collection}/${id}/${JSON.stringify(record)}`} model={model} collection={collection}
+          id={id} item={record ? { ...record } : undefined} draft={draft} onEdit={commit}
+          onDone={nextId => back ? restore() : showDetails(collection, nextId)} onCancel={restore} />}</>;
+    }
+    return <aside className="sme-inspector sme-surface" aria-label={heading}>
+      <div className="sme-inspector-header"><h3>{heading}</h3><ToolButton label="关闭详情" icon={X} onClick={() => setInspector(null)} /></div>
+      {content}
+    </aside>;
+  }
+
+  return <div ref={editorRef} className="sme-editor" tabIndex={-1} onKeyDown={keydown}>
+    <header className="sme-header">
+      <div className="sme-layers" role="group" aria-label="画板视图">
+        {(["structure", "variables"] as const).map(layer => <button type="button" key={layer} aria-pressed={view === layer} onClick={() => {
+          chooseTool("select"); setInspector(null); setView(layer);
+        }}>{layer === "structure" ? "系统要素层" : "变量图"}</button>)}
       </div>
-      <div className="sme-row">
-        <button type="button" aria-label="缩小" disabled={zoom <= 0.25} onClick={() => setZoom(Math.max(0.25, zoom / 1.25))}>−</button>
-        <button type="button" onClick={() => { setZoom(1); setFrame(frame + 1); }}>适应视图</button>
-        <button type="button" aria-label="放大" disabled={zoom >= 2.5} onClick={() => setZoom(Math.min(2.5, zoom * 1.25))}>+</button>
-        <button type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>属性</button>
+      <div className="sme-header-actions">
+        {saveStatus && <span className="sme-status" role="status">{saveStatus}</span>}
+        <ToolButton icon={ListTree} label="模型对象" pressed={inspector?.kind === "outline"}
+          onClick={() => { chooseTool("select"); setInspector(inspector?.kind === "outline" ? null : { kind: "outline" }); }} />
       </div>
-      {saveStatus && <span className="sme-status" role="status">{saveStatus}</span>}
     </header>
-    <div className={`sme-workspace${panelOpen ? " sme-panel-open" : ""}`}>
-      <div className="sme-stage">
-        <SystemModelingCanvas key={frame} model={model} layouts={layouts} view={view} zoom={zoom} selection={selection}
-          onSelectionChange={next => {
-            if (next) showItem(selectionCollections[next.type], next.id);
-            else setSelection(null);
-          }} onLayoutsChange={onLayoutsChange} />
-        {!Object.keys(layouts[view].nodes).length && <p className="sme-empty">{view === "structure" ? "在属性面板添加实体，开始建模。" : "在属性面板添加变量或边界。"}</p>}
+    <div className="sme-stage">
+      <SystemModelingCanvas key={frame} model={model} layouts={layouts} view={view} zoom={zoom} selection={graphSelection}
+        onSelectionChange={canvasSelection} onLayoutsChange={next => {
+          try { onLayoutsChange(next); } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
+        }}
+        editing={{ mode: tool === "pan" ? "pan" : isPlacement(tool) && !pending ? "place" : isConnection(tool) && !pending ? "connect" : "select",
+          startIds: endpoints?.start, endIds: endpoints?.end, startId: from, loopSteps,
+          onPlace: (point, viewport) => { if (isPlacement(tool)) setPending({ kind: "placement", tool, point, viewport }); }, onConnect: connected,
+          onRename: next => {
+            const record = model[selectionCollections[next.type]].find(item => modelingItemId(item) === next.id);
+            if (tool === "select" && record && "name" in record) { selectItem(next); setRenaming(true); }
+          },
+          renderSelection: tool === "select" && graphSelection && selected ? anchor => <div className="sme-anchor" style={{
+            "--sme-anchor-x": `${anchor.x}px`, "--sme-anchor-y": `${anchor.y}px`
+          } as React.CSSProperties}>
+            {renaming && "name" in selected && selectedCollection ? <Rename key={graphSelection.id} name={selected.name} onCancel={() => setRenaming(false)} onSave={name => {
+              try { if (name !== selected.name) commit({ collection: selectedCollection, id: graphSelection.id, value: { ...selected, name } }); }
+              catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
+              setRenaming(false);
+              editorRef.current?.focus();
+            }} /> : <div className="sme-quick sme-surface" role="group" aria-label="选中项操作">
+              {"name" in selected && <button type="button" onClick={() => setRenaming(true)}>重命名</button>}
+              {selectedCollection && <button type="button" onClick={() => showDetails(selectedCollection, graphSelection.id)}>详情</button>}
+              {activeOwner && <button type="button" onClick={() => setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id } })}>参数</button>}
+              {quickLink && <button type="button" onClick={() => {
+                chooseTool(quickLink); setFrom(graphSelection.id);
+              }}>连线</button>}
+            </div>}
+          </div> : undefined }} />
+      <div className="sme-tools sme-surface" role="group" aria-label="画板工具">
+        {mainTools.map(id => <ToolButton key={id} {...toolItems[id]} pressed={tool === id} text={id !== "select" && id !== "pan"} onClick={() => chooseTool(id)} />)}
+        {extraTools.length > 0 && <div className="sme-more">
+          <ToolButton icon={ChevronDown} label={extraTools.includes(tool) ? toolItems[tool].label : "更多绘图工具"} pressed={more || extraTools.includes(tool)} onClick={() => setMore(!more)} />
+          {more && <div className="sme-menu sme-surface" role="group" aria-label="更多绘图工具">
+            {extraTools.map(id => <ToolButton key={id} {...toolItems[id]} pressed={tool === id} text onClick={() => chooseTool(id)} />)}
+          </div>}
+        </div>}
       </div>
-      {panelOpen && <aside className="sme-panel" aria-label="模型属性">
-        <div className="sme-row sme-section">
-          <label className="sme-field">
-            <span>编辑对象</span>
-            <select value={collection} onChange={event => showItem(event.target.value as EditorCollection, null)}>
-              <option value="model">{labels.model}</option>
-              {modelingCollections.map(key => <option key={key} value={key}>{labels[key]}</option>)}
-            </select>
-          </label>
-          {collection !== "model" && <button type="button" onClick={() => showItem(collection, crypto.randomUUID(), true)}>新建</button>}
+      {hint && <p className="sme-hint" role="status">{hint}</p>}
+      {pending && <CreateAtPoint pending={pending} model={model} defaultOwner={defaultOwner} onCreate={completePending} onCancel={() => chooseTool("select")} />}
+      {renderInspector()}
+      {error && <div className="sme-error-toast sme-surface" role="alert">{error}<ToolButton icon={X} label="关闭提示" onClick={() => setError("")} /></div>}
+      <div className="sme-foot">
+        <div className="sme-view-controls sme-surface" aria-label="缩放">
+          <ToolButton label="缩小" icon={Minus} disabled={zoom <= 0.25} onClick={() => setZoom(Math.max(0.25, zoom / 1.25))} />
+          <button type="button" className="sme-percent" aria-label="适应视图" title="适应视图" onClick={() => { setZoom(1); setFrame(frame + 1); }}>{Math.round(zoom * 100)}%</button>
+          <ToolButton label="放大" icon={Plus} disabled={zoom >= 2.5} onClick={() => setZoom(Math.min(2.5, zoom * 1.25))} />
+          <ToolButton label="适应画布" icon={Focus} onClick={() => { setZoom(1); setFrame(frame + 1); }} />
         </div>
-        {formId && (modelItem || creating) ? <ModelForm key={`${collection}/${formId}/${JSON.stringify(modelItem)}`}
-          model={model} collection={collection} id={formId} item={modelItem ? { ...modelItem } : undefined} onEdit={onEdit}
-          onDone={nextId => showItem(collection, nextId)} onCancel={() => showItem(collection, null)} />
-          : collection !== "model" && (model[collection].length ? <ul className="sme-list">
-            {model[collection].map(item => {
-              const itemId = modelingItemId(item);
-              return <li key={itemId}><button type="button" onClick={() => showItem(collection, itemId)}>{itemLabel(model, collection, itemId)}</button></li>;
-            })}
-          </ul> : <p>暂无{labels[collection]}。</p>)}
-      </aside>}
+        {history && <div className="sme-view-controls sme-surface" aria-label="编辑历史">
+          <ToolButton label="撤销" icon={Undo2} disabled={!history.undo} onClick={() => { chooseTool("select"); history.undo?.(); }} />
+          <ToolButton label="重做" icon={Redo2} disabled={!history.redo} onClick={() => { chooseTool("select"); history.redo?.(); }} />
+        </div>}
+      </div>
     </div>
   </div>;
 }

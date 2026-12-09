@@ -4,23 +4,49 @@ export const modelingCollections = [
   "entities", "connections", "variables", "boundaries", "flows", "dependencies", "influences", "loops", "parameters"
 ] as const;
 export type ModelingCollection = typeof modelingCollections[number];
-export type ModelingEdit = {
+export type ModelingItemEdit = {
   collection: ModelingCollection | "model";
   id: string;
   value: Record<string, unknown> | null;
+  position?: { view: ModelingView; point: Point };
 };
+export type ModelingEdit = ModelingItemEdit | { collection: "batch"; edits: readonly ModelingItemEdit[] };
 
 export function modelingItemId(item: SystemModel[ModelingCollection][number]): string {
   return "id" in item ? item.id : item.variableId;
 }
 
-export function applyModelingEdit(model: SystemModel, { collection, id, value }: ModelingEdit): unknown {
-  if (collection === "model") return { ...model, ...value };
-  const items = model[collection];
-  const existing = items.some(item => modelingItemId(item) === id);
-  const updated = items.flatMap(item => modelingItemId(item) !== id ? [item] : value ? [value] : []);
-  if (!existing && value) updated.push(value);
-  return { ...model, [collection]: updated };
+function itemEdits(edit: ModelingEdit) {
+  return edit.collection === "batch" ? edit.edits : [edit];
+}
+
+export function applyModelingEdit(model: SystemModel, edit: ModelingEdit): unknown {
+  // Each operation only replaces its own collection. The document owner validates the resulting model.
+  const next: Record<string, unknown> = { ...model };
+  for (const { collection, id, value } of itemEdits(edit)) {
+    if (collection === "model") {
+      Object.assign(next, value);
+      continue;
+    }
+    const items = next[collection] as SystemModel[ModelingCollection];
+    const index = items.findIndex(item => modelingItemId(item) === id);
+    const updated = [...items];
+    if (index >= 0) updated.splice(index, 1, ...(value ? [value as SystemModel[ModelingCollection][number]] : []));
+    else if (value) updated.push(value as SystemModel[ModelingCollection][number]);
+    next[collection] = updated;
+  }
+  return next;
+}
+
+export function applyModelingPositions(layouts: ModelingLayouts, edit: ModelingEdit): ModelingLayouts {
+  let next = layouts;
+  for (const { id, position, value } of itemEdits(edit)) {
+    if (!position || !value) continue;
+    const { view, point } = position;
+    const layout = next[view];
+    next = { ...next, [view]: { ...layout, nodes: { ...layout.nodes, [id]: point } } };
+  }
+  return next;
 }
 
 export function reconcileModelingLayouts(model: SystemModel, layouts: ModelingLayouts): ModelingLayouts {
