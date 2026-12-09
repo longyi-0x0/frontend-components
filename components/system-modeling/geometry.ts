@@ -1,10 +1,20 @@
-import type { DiagramLayout, ModelingView, Point, Port, RelationRoute, SystemModel } from "./model";
+import type { CalculationDependency, CausalInfluence, DiagramLayout, ModelingView, Point, Port, RelationRoute, StructureConnection, SystemModel } from "./model";
 
 export type Shape = Point & { width: number; height: number; round?: boolean };
-type Scene = {
+export type DiagramScene = {
   shapes: Map<string, Shape>;
   connections: Map<string, Shape>;
+  variableLinks: readonly VariableLink[];
   bounds: { left: number; top: number; right: number; bottom: number } | null;
+};
+
+type VariableLink = {
+  from: string;
+  to: string;
+  route?: RelationRoute;
+  dependency?: CalculationDependency;
+  influence?: CausalInfluence;
+  sharesPipe?: boolean;
 };
 
 const directions: Record<Port, Point> = {
@@ -27,11 +37,14 @@ function facing(from: Point, to: Point): Port {
   return dy >= 0 ? "bottom" : "top";
 }
 
-function anchor(shape: Shape, port: Port | undefined, toward: Point, padding = 0): Point {
+function anchor(shape: Shape, port: Port | undefined, toward: Point, padding: number, shift = 0): Point {
   if (port) {
     const direction = directions[port];
     const radius = direction.x ? shape.width / 2 : shape.height / 2;
-    return offset(shape, direction, radius + padding);
+    const span = direction.x ? shape.height / 2 : shape.width / 2;
+    const distance = Math.max(-span + 2, Math.min(span - 2, shift));
+    const depth = shape.round ? Math.sqrt(radius ** 2 - distance ** 2) : radius;
+    return offset(offset(shape, direction, depth + padding), { x: Math.abs(direction.y), y: Math.abs(direction.x) }, distance);
   }
   const dx = toward.x - shape.x;
   const dy = toward.y - shape.y;
@@ -49,8 +62,8 @@ export function edgeGeometry(from: Shape, to: Shape, route?: RelationRoute, padd
   const toPort = route?.to ?? (self ? "top" : facing(to, from));
   const curve = route?.curve ?? (self ? 115 : route?.from || route?.to ? 55 : 0);
   const [startCurve, endCurve] = typeof curve === "number" ? [curve, curve] : curve;
-  const start = anchor(from, startCurve ? fromPort : route?.from, to, padding);
-  const end = anchor(to, endCurve ? toPort : route?.to, from, padding);
+  const start = anchor(from, startCurve ? fromPort : route?.from, to, padding, route?.fromOffset);
+  const end = anchor(to, endCurve ? toPort : route?.to, from, padding, route?.toOffset);
   const control1 = startCurve ? offset(start, directions[fromPort], startCurve) : between(start, end, 1 / 3);
   const control2 = endCurve ? offset(end, directions[toPort], endCurve) : between(start, end, 2 / 3);
   const pointAt = (t: number) => {
@@ -70,10 +83,72 @@ export function valveSegments(from: Shape, valve: Shape, to: Shape) {
   return [edgeGeometry(from, valve), edgeGeometry(valve, to)] as const;
 }
 
-export function diagramScene(model: SystemModel, view: ModelingView, layout: DiagramLayout): Scene {
+export function binaryConnectionGeometry(connection: StructureConnection, layout: DiagramLayout, shapes: ReadonlyMap<string, Shape>) {
+  if (connection.participantIds.length !== 2) return undefined;
+  const [from, to] = connection.participantIds.map(id => shapes.get(id));
+  if (!from || !to) return undefined;
+  const route = layout.routes?.[connection.id];
+  const geometry = edgeGeometry(from, to, route);
+  return { path: geometry.path, label: geometry.pointAt(route?.labelAt ?? 0.5) };
+}
+
+function variableLinks(model: SystemModel, layout: DiagramLayout, shapes: ReadonlyMap<string, Shape>): VariableLink[] {
+  type Links = { dependencies: CalculationDependency[]; influences: CausalInfluence[] };
+  const pair = (from: string, to: string) => JSON.stringify([from, to]);
+  const groups = new Map<string, Links>();
+  function group({ from, to }: CalculationDependency) {
+    const key = pair(from, to);
+    let links = groups.get(key);
+    if (!links) {
+      links = { dependencies: [], influences: [] };
+      groups.set(key, links);
+    }
+    return links;
+  }
+  model.dependencies.forEach(dependency => group(dependency).dependencies.push(dependency));
+  model.influences.forEach(influence => group(influence).influences.push(influence));
+
+  const pipes = new Set(model.flows.flatMap(flow => shapes.has(flow.from) && shapes.has(flow.to) && shapes.has(flow.variableId)
+    ? [pair(flow.from, flow.variableId), pair(flow.variableId, flow.to)] : []));
+  function defaultReturnRoute(edge: CausalInfluence): RelationRoute | undefined {
+    if (!pipes.has(pair(edge.to, edge.from))) return undefined;
+    const from = shapes.get(edge.from);
+    const to = shapes.get(edge.to);
+    if (!from || !to) return undefined;
+    const dx = Math.abs(from.x - to.x);
+    const dy = Math.abs(from.y - to.y);
+    const port = dx >= dy ? "top" : "right";
+    return { from: port, to: port, curve: Math.min(100, Math.max(34, Math.hypot(dx, dy) * 0.47)) };
+  }
+  return [...groups].flatMap(([key, { dependencies, influences }]): VariableLink[] => {
+    if (dependencies.length === 1 && influences.length === 1) {
+      const [dependency] = dependencies;
+      const [influence] = influences;
+      return [{
+        from: influence.from, to: influence.to, dependency, influence,
+        route: layout.routes?.[dependency.id] ?? layout.routes?.[influence.id] ?? defaultReturnRoute(influence)
+      }];
+    }
+    return [
+      ...dependencies.map(dependency => ({
+        from: dependency.from, to: dependency.to, dependency, route: layout.routes?.[dependency.id]
+      })),
+      ...influences.map(influence => {
+        const authored = layout.routes?.[influence.id];
+        const sharesPipe = !dependencies.length && influences.length === 1 && pipes.has(key) && !authored;
+        return {
+          from: influence.from, to: influence.to, influence, sharesPipe,
+          route: authored ?? (sharesPipe ? undefined : defaultReturnRoute(influence))
+        };
+      })
+    ];
+  });
+}
+
+export function diagramScene(model: SystemModel, view: ModelingView, layout: DiagramLayout): DiagramScene {
   const shapes = new Map<string, Shape>();
   const connections = new Map<string, Shape>();
-  let bounds: Scene["bounds"] = null;
+  let bounds: DiagramScene["bounds"] = null;
   function include(point: Point, width = 0, height = 0) {
     const { x, y } = point;
     const rect = { left: x - width / 2, top: y - height / 2, right: x + width / 2, bottom: y + height / 2 };
@@ -98,7 +173,8 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
       });
       if (participants.length < 2) return;
       if (connection.participantIds.length === 2) {
-        include(between(participants[0], participants[1], 0.5), 124, 34);
+        const link = binaryConnectionGeometry(connection, layout, shapes);
+        if (link) include(link.label, 124, 34);
         return;
       }
       const point = layout.nodes[connection.id];
@@ -109,8 +185,7 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
     });
   } else {
     model.variables.forEach(variable => {
-      if (view === "cld") node(variable.id, 172, 66);
-      else if (variable.kind === "stock") node(variable.id, 188, 124);
+      if (variable.kind === "stock") node(variable.id, 188, 124);
       else if (variable.kind === "auxiliary") node(variable.id, 155, 58);
       else {
         node(variable.id, 39, 39, true);
@@ -119,33 +194,30 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
         if (point) include({ x: point.x + (labelOffset?.x ?? 0), y: point.y + (labelOffset?.y ?? 0) + 44 }, 140, 42);
       }
     });
-    if (view === "sfd") {
-      model.boundaries.forEach(boundary => {
-        node(boundary.id, 62, 62, true);
-        const point = layout.nodes[boundary.id];
-        if (point) include(offset(point, { x: 0, y: 1 }, 53), 136, 40);
-      });
-    }
-    if (view === "cld") {
-      model.loops.forEach(loop => {
-        const point = layout.nodes[loop.id];
-        if (point) include(point, 140, 35);
-      });
-    }
+    model.boundaries.forEach(boundary => {
+      node(boundary.id, 62, 62, true);
+      const point = layout.nodes[boundary.id];
+      if (point) include(offset(point, { x: 0, y: 1 }, 53), 136, 40);
+    });
+    model.loops.forEach(loop => {
+      const point = layout.nodes[loop.id];
+      if (point) include(point, 140, 35);
+    });
   }
 
+  const links = view === "variables" ? variableLinks(model, layout, shapes) : [];
   const edges = view === "structure"
     ? model.connections.flatMap(relation => relation.participantIds.length === 2
-      ? [{ id: relation.id, from: relation.participantIds[0], to: relation.participantIds[1] }]
-      : relation.participantIds.map(id => ({ id: `${relation.id}/${id}`, from: id, to: relation.id })))
-    : view === "sfd" ? model.dependencies : model.influences;
+      ? [{ from: relation.participantIds[0], to: relation.participantIds[1], route: layout.routes?.[relation.id] }]
+      : relation.participantIds.map(id => ({ from: id, to: relation.id, route: layout.routes?.[`${relation.id}/${id}`] })))
+    : links;
   edges.forEach(edge => {
     const from = shapes.get(edge.from);
     const to = shapes.get(edge.to) ?? connections.get(edge.to);
     if (!from || !to) return;
-    const geometry = edgeGeometry(from, to, layout.routes?.[edge.id]);
-    for (const t of [0.25, 0.5, 0.75]) include(geometry.pointAt(t), 24, 24);
+    const geometry = edgeGeometry(from, to, edge.route);
+    for (const t of [0.25, 0.5, 0.75]) include(geometry.pointAt(t), 40, 40);
   });
 
-  return { shapes, connections, bounds };
+  return { shapes, connections, variableLinks: links, bounds };
 }

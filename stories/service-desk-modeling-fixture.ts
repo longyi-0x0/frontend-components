@@ -76,31 +76,19 @@ export const serviceDeskLayouts: ModelingLayouts = {
       "request-channel": { x: 145, y: 250 }, "support-team": { x: 506, y: 250 }, requester: { x: 865, y: 250 }
     }
   },
-  sfd: {
+  variables: {
     nodes: {
       "new-requests": { x: 65, y: 325 }, received: { x: 211, y: 325 }, pending: { x: 390, y: 325 },
       assigned: { x: 587, y: 325 }, "in-progress": { x: 776, y: 325 }, completed: { x: 961, y: 325 },
-      "closed-requests": { x: 1115, y: 325 }, pressure: { x: 587, y: 128 }
+      "closed-requests": { x: 1115, y: 325 }, pressure: { x: 587, y: 128 },
+      "backlog-balance": { x: 512, y: 226 }, "completion-balance": { x: 878, y: 406 }
     },
     routes: {
-      "pending-to-pressure": { from: "top", to: "left", curve: [106, 81] },
-      "pressure-to-assignment": { from: "bottom", to: "top", curve: 0 }
-    }
-  },
-  cld: {
-    nodes: {
-      received: { x: 85, y: 314 }, pending: { x: 341, y: 138 }, pressure: { x: 714, y: 138 },
-      assigned: { x: 714, y: 405 }, "in-progress": { x: 1045, y: 405 }, completed: { x: 1045, y: 640 },
-      "backlog-balance": { x: 540, y: 277 }, "completion-balance": { x: 1165, y: 522 }
+      "pending-to-pressure": { from: "top", to: "left", curve: [106, 81], labelAt: 0.79 },
+      "pressure-to-assignment": { from: "bottom", to: "top", curve: 0, labelAt: 0.69 },
+      "assignment-reduces-pending": { from: "bottom", fromOffset: -5, to: "bottom", toOffset: 37, curve: [121, 83], labelAt: 0.71 },
+      "completion-reduces-in-progress": { from: "bottom", fromOffset: -8, to: "bottom", toOffset: 37, curve: [147, 104], labelAt: 0.73 }
     },
-    routes: {
-      "receiving-adds-pending": { from: "right", to: "left", curve: [53, 76], labelAt: 0.83 },
-      "pending-raises-pressure": { from: "right", to: "left", curve: 0 },
-      "pressure-raises-assignment": { from: "bottom", to: "top", curve: 0 },
-      "assignment-reduces-pending": { from: "left", to: "bottom", curve: [177, 131], labelAt: 0.79 },
-      "assignment-adds-in-progress": { from: "right", to: "left", curve: 0 },
-      "in-progress-raises-completion": { from: "bottom", to: "top", curve: 0 },
-      "completion-reduces-in-progress": { from: "right", to: "right", curve: 146 }
-    }
+    flowLabelOffsets: { assigned: { x: 53, y: -2 }, completed: { x: 52, y: -2 } }
   }
 };

@@ -24,7 +24,11 @@ import "@lonyi/frontend-components/styles.css";
 
 ### 系统建模画布
 
-从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `layouts` 渲染图形。模型参数存放在 `model.parameters`。用 `view` 指定 `structure`、`sfd` 或 `cld`，用 `zoom` 设置适应比例的倍数，用 `selection` 设置选中项。交互变化通过 `onSelectionChange` 和 `onLayoutsChange` 返回。也可以传入 `initialLayouts`，由组件保存拖动后的布局。Storybook 的参数在预览区外通过 Controls 配置。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
+从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `layouts` 渲染图形。模型参数存放在 `model.parameters`。用 `view` 指定要素关系图 `structure` 或变量图 `variables`，用 `zoom` 设置适应比例的倍数，用 `selection` 设置选中项。交互变化通过 `onSelectionChange` 和 `onLayoutsChange` 返回。也可以传入 `initialLayouts`，由组件保存拖动后的布局。Storybook 的参数在预览区外通过 Controls 配置。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
+
+同一张变量图在 `layouts.variables` 中存放节点坐标，管线、计算依赖和因果回路共用这些节点。兼容旧版 `sfd` 和 `cld` 布局输入，导入时以 `sfd` 的节点位置为主，补入仅存在于 `cld` 的节点，拖动后通过 `onLayoutsChange` 返回合并后的布局。
+
+变量的 `owner` 指向要素或关系。结构层与变量层切换时，变量从归属位置展开或收回。跨层显示会沿用当前的 `selection`，把选中的变量映射到其归属，或在变量图中标出一个要素或关系所承载的变量。Storybook 的「跨层归属」场景可通过 Controls 中的 `view` 体验。
 
 ## 发布
 

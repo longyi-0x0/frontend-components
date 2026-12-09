@@ -1,17 +1,18 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Diagram, type LoopProgress } from "./Diagram";
-import { diagramScene } from "./geometry";
-import type { ModelingLayouts, ModelingSelection, ModelingView, Point, SystemModel } from "./model";
+import { diagramScene, type DiagramScene } from "./geometry";
+import { normalizeLayouts, type DiagramLayout, type ModelingLayouts, type ModelingLayoutsInput, type ModelingSelection, type ModelingView, type ModelingViewInput, type Point, type SystemModel } from "./model";
+import { selectionOwner, structureAnchors } from "./ownership";
 import "./system-modeling.css";
 
 type LayoutProps =
-  | { layouts: ModelingLayouts; initialLayouts?: ModelingLayouts }
-  | { layouts?: undefined; initialLayouts: ModelingLayouts };
+  | { layouts: ModelingLayoutsInput; initialLayouts?: ModelingLayoutsInput }
+  | { layouts?: undefined; initialLayouts: ModelingLayoutsInput };
 
 export type SystemModelingCanvasProps = LayoutProps & {
   model: SystemModel;
-  view?: ModelingView;
-  initialView?: ModelingView;
+  view?: ModelingViewInput;
+  initialView?: ModelingViewInput;
   /** Multiplier applied to the fitted scale. Defaults to 1. */
   zoom?: number;
   selection?: ModelingSelection | null;
@@ -22,6 +23,9 @@ export type SystemModelingCanvasProps = LayoutProps & {
 };
 
 type Frame = { center: Point; scale: number };
+type Camera = Point & { scale: number };
+type DrawnView = { view: ModelingView; layout: DiagramLayout; scene: DiagramScene; camera: Camera };
+type OwnershipTransition = { from: DrawnView; to: ModelingView };
 type Size = { width: number; height: number };
 type NodePosition = { id: string; view: ModelingView; point: Point };
 type Gesture = {
@@ -36,9 +40,10 @@ type Gesture = {
   moved: boolean;
 };
 
-const viewNames = { structure: "系统要素层", sfd: "存量流量图", cld: "因果回路图" };
+const viewNames = { structure: "系统要素层", variables: "变量图" };
+const OWNERSHIP_TRANSITION_MS = 520;
 
-function fitFrame(bounds: ReturnType<typeof diagramScene>["bounds"], size: Size): Frame {
+function fitFrame(bounds: DiagramScene["bounds"], size: Size): Frame {
   if (!bounds) return { center: { x: 0, y: 0 }, scale: 1 };
   const padding = Math.min(54, size.width * 0.07, size.height * 0.1);
   return {
@@ -48,6 +53,26 @@ function fitFrame(bounds: ReturnType<typeof diagramScene>["bounds"], size: Size)
       (size.height - padding * 2) / Math.max(1, bounds.bottom - bounds.top)
     ))
   };
+}
+
+function cameraTransform(camera: Camera) {
+  return `translate(${camera.x} ${camera.y}) scale(${camera.scale})`;
+}
+
+function variableOrigins(model: SystemModel, structure: DrawnView, variables: DrawnView) {
+  const anchors = structureAnchors(model, structure.scene, structure.layout);
+  const origins = new Map<string, Point>();
+  const from = structure.camera;
+  const to = variables.camera;
+  for (const variable of model.variables) {
+    const anchor = anchors[variable.owner.type].get(variable.owner.id);
+    if (!anchor || !variables.scene.shapes.has(variable.id)) continue;
+    origins.set(variable.id, {
+      x: (from.x + anchor.x * from.scale - to.x) / to.scale,
+      y: (from.y + anchor.y * from.scale - to.y) / to.scale
+    });
+  }
+  return origins;
 }
 
 function moveNode(layouts: ModelingLayouts, { id, view, point }: NodePosition): ModelingLayouts {
@@ -65,10 +90,12 @@ export function SystemModelingCanvas(props: SystemModelingCanvasProps) {
 }
 
 function ModelingCanvas({
-  model, layouts: controlledLayouts, initialLayouts, view: controlledView, initialView = "sfd",
+  model, layouts: controlledLayouts, initialLayouts, view: controlledView, initialView = "variables",
   zoom = 1, selection: controlledSelection, initialSelection = null, onSelectionChange, onLayoutsChange, className
 }: SystemModelingCanvasProps) {
-  const [localLayouts, setLocalLayouts] = useState(() => controlledLayouts === undefined ? initialLayouts : initialLayouts ?? controlledLayouts);
+  const [localLayouts, setLocalLayouts] = useState(() => normalizeLayouts(
+    controlledLayouts === undefined ? initialLayouts : initialLayouts ?? controlledLayouts
+  ));
   const [startingView] = useState(initialView);
   const [localSelection, setLocalSelection] = useState(initialSelection);
   const [draft, setDraft] = useState<NodePosition | null>(null);
@@ -76,20 +103,27 @@ function ModelingCanvas({
   const [frames, setFrames] = useState<Partial<Record<ModelingView, Frame>>>({});
   const [dragging, setDragging] = useState(false);
   const [loopProgress, setLoopProgress] = useState<LoopProgress>(null);
+  const [ownershipTransition, setOwnershipTransition] = useState<OwnershipTransition | null>(null);
   const stage = useRef<SVGSVGElement>(null);
+  const lastDrawn = useRef<DrawnView | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
 
-  const view = controlledView ?? startingView;
-  const layouts = controlledLayouts ?? localLayouts;
+  const view = (controlledView ?? startingView) === "structure" ? "structure" : "variables";
+  const layouts = useMemo(() => controlledLayouts ? normalizeLayouts(controlledLayouts) : localLayouts, [controlledLayouts, localLayouts]);
   const displayedLayouts = useMemo(() => draft && draft.view === view ? moveNode(layouts, draft) : layouts, [draft, layouts, view]);
   const layout = displayedLayouts[view];
   const scene = useMemo(() => diagramScene(model, view, layout), [model, view, layout]);
   const frame = frames[view] ?? fitFrame(scene.bounds, size);
   const scale = Math.max(0.12, Math.min(2.8, frame.scale * zoom));
-  const offset = { x: size.width / 2 - frame.center.x * scale, y: size.height / 2 - frame.center.y * scale };
+  const x = size.width / 2 - frame.center.x * scale;
+  const y = size.height / 2 - frame.center.y * scale;
+  const current: DrawnView = { view, layout, scene, camera: { x, y, scale } };
   const selection = controlledSelection === undefined ? localSelection : controlledSelection;
-  const activeLoop = view === "cld" && selection?.type === "loop" && layout.nodes[selection.id]
+  const owner = selectionOwner(model, selection);
+  const structureSelection = selection?.type === "variable" && owner ? { type: owner.type, id: owner.id } : selection;
+  const transition = ownershipTransition?.to === view ? ownershipTransition : null;
+  const activeLoop = view === "variables" && selection?.type === "loop" && layout.nodes[selection.id]
     ? model.loops.find(loop => loop.id === selection.id) : undefined;
   const loopId = activeLoop?.id ?? null;
 
@@ -105,6 +139,24 @@ function ModelingCanvas({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  useLayoutEffect(() => {
+    const previous = lastDrawn.current;
+    lastDrawn.current = { view, layout, scene, camera: { x, y, scale } };
+    if (!previous || previous.view === view) return;
+    const crossesLayers = (previous.view === "structure") !== (view === "structure");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setOwnershipTransition(crossesLayers && previous.scene.bounds && scene.bounds && !reduceMotion
+      ? { from: previous, to: view } : null);
+  }, [view, layout, scene, x, y, scale]);
+
+  useEffect(() => {
+    if (!transition) return;
+    const timeout = window.setTimeout(() => {
+      setOwnershipTransition(active => active === transition ? null : active);
+    }, OWNERSHIP_TRANSITION_MS);
+    return () => window.clearTimeout(timeout);
+  }, [transition]);
 
   useEffect(() => setLoopProgress(startLoop(loopId)), [loopId]);
 
@@ -123,7 +175,7 @@ function ModelingCanvas({
   }
 
   function startGesture(event: ReactPointerEvent<SVGSVGElement>) {
-    if ((event.button !== 0 && event.button !== 1) || gesture.current) return;
+    if (transition || (event.button !== 0 && event.button !== 1) || gesture.current) return;
     suppressClick.current = false;
     if (!(event.target instanceof Element)) return;
     const nodeId = event.button === 0 ? event.target.closest("[data-drag-id]")?.getAttribute("data-drag-id") ?? undefined : undefined;
@@ -135,6 +187,17 @@ function ModelingCanvas({
       view, frame, scale, nodeId, nodeStart, moved: false
     };
   }
+
+  function renderDiagram(drawn: DrawnView, transferOrigins?: ReadonlyMap<string, Point>) {
+    return <Diagram model={model} view={drawn.view} layout={drawn.layout} scene={drawn.scene}
+      selection={drawn.view === "structure" ? structureSelection : selection} owner={owner}
+      loopProgress={drawn.view === "variables" && loopProgress?.id === loopId ? loopProgress : null}
+      scale={drawn.camera.scale} transferOrigins={transferOrigins} onSelect={transition ? undefined : select}/>;
+  }
+
+  const collapsing = view === "structure";
+  const structure = transition && (collapsing ? current : transition.from);
+  const variables = transition && (collapsing ? transition.from : current);
 
   function moveGesture(event: ReactPointerEvent<SVGSVGElement>) {
     const current = gesture.current;
@@ -189,10 +252,18 @@ function ModelingCanvas({
             suppressClick.current = false;
           }
         }}>
-        <g transform={`translate(${offset.x} ${offset.y}) scale(${scale})`}>
-          <Diagram model={model} view={view} layout={layout} scene={scene} selection={selection}
-            loopProgress={loopProgress?.id === loopId ? loopProgress : null} scale={scale} onSelect={select}/>
-        </g>
+        {structure && variables ? (
+          <g key={`${structure.view}/${variables.view}/${view}`}
+            className="sm-ownership-transition" data-direction={collapsing ? "collapse" : "expand"} aria-hidden="true"
+            style={{ "--sm-owner-duration": `${OWNERSHIP_TRANSITION_MS}ms` } as CSSProperties}>
+            <g className="sm-structure-layer" transform={cameraTransform(structure.camera)}>{renderDiagram(structure)}</g>
+            <g className="sm-variable-layer" transform={cameraTransform(variables.camera)}>
+              {renderDiagram(variables, variableOrigins(model, structure, variables))}
+            </g>
+          </g>
+        ) : (
+          <g transform={cameraTransform(current.camera)}>{renderDiagram(current)}</g>
+        )}
       </svg>
     </div>
   );

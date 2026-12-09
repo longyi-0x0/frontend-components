@@ -1,4 +1,5 @@
-export type ModelingView = "structure" | "sfd" | "cld";
+export type ModelingView = "structure" | "variables";
+export type ModelingViewInput = ModelingView | "sfd" | "cld";
 
 export type Point = { x: number; y: number };
 export type Port = "top" | "right" | "bottom" | "left";
@@ -6,6 +7,9 @@ export type Port = "top" | "right" | "bottom" | "left";
 export type RelationRoute = {
   from?: Port;
   to?: Port;
+  /** Shift an explicit port along its node edge, rightward or downward when positive. */
+  fromOffset?: number;
+  toOffset?: number;
   /** Control point distances along the two endpoint ports. */
   curve?: number | [number, number];
   labelAt?: number;
@@ -21,6 +25,19 @@ export type DiagramLayout = {
 };
 
 export type ModelingLayouts = Record<ModelingView, DiagramLayout>;
+export type ModelingLayoutsInput = ModelingLayouts | Record<"structure" | "sfd" | "cld", DiagramLayout>;
+
+export function normalizeLayouts(layouts: ModelingLayoutsInput): ModelingLayouts {
+  if ("variables" in layouts) return layouts;
+  return {
+    structure: layouts.structure,
+    variables: {
+      ...layouts.sfd,
+      nodes: { ...layouts.cld.nodes, ...layouts.sfd.nodes },
+      routes: { ...layouts.cld.routes, ...layouts.sfd.routes }
+    }
+  };
+}
 
 export type StructureOwner = { type: "entity" | "connection"; id: string };
 export type ModelingSelection = StructureOwner | { type: "variable" | "loop"; id: string };

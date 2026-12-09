@@ -59,27 +59,18 @@ export const reservoirModel: SystemModel = {
 };
 
 export const reservoirLayouts: ModelingLayouts = {
-  sfd: {
+  variables: {
     nodes: {
       source: { x: 83, y: 325 }, inlet: { x: 270, y: 325 }, storage: { x: 480, y: 325 },
-      outlet: { x: 690, y: 325 }, sink: { x: 886, y: 325 }, occupancy: { x: 690, y: 130 }
+      outlet: { x: 690, y: 325 }, sink: { x: 886, y: 325 }, occupancy: { x: 690, y: 130 },
+      "release-balance": { x: 618, y: 221 }
     },
     routes: {
-      "storage-to-occupancy": { from: "top", to: "left", curve: [105, 85] },
-      "occupancy-to-outlet": { from: "bottom", to: "top", curve: 0 }
-    }
-  },
-  cld: {
-    nodes: {
-      inlet: { x: 99, y: 311 }, storage: { x: 368, y: 148 }, occupancy: { x: 774, y: 162 },
-      outlet: { x: 774, y: 450 }, "release-balance": { x: 597, y: 292 }
+      "storage-to-occupancy": { from: "top", to: "left", curve: [105, 85], labelAt: 0.80 },
+      "occupancy-to-outlet": { from: "bottom", to: "top", curve: 0, labelAt: 0.65 },
+      "cld-outlet-storage": { from: "bottom", fromOffset: -5, to: "bottom", toOffset: 42, curve: [130, 82], labelAt: 0.67 }
     },
-    routes: {
-      "cld-storage-occupancy": { from: "right", to: "left", curve: 88, labelAt: 0.82 },
-      "cld-occupancy-outlet": { from: "bottom", to: "top", curve: 0, labelAt: 0.82 },
-      "cld-outlet-storage": { from: "left", to: "bottom", curve: [192, 166], labelAt: 0.86 },
-      "cld-inlet-storage": { from: "right", to: "left", curve: [55, 78], labelAt: 0.84 }
-    }
+    flowLabelOffsets: { outlet: { x: 55, y: -2 } }
   },
   structure: {
     nodes: {
@@ -150,7 +141,7 @@ export const denseReservoirModel: SystemModel = {
 };
 
 export const denseReservoirLayouts: ModelingLayouts = {
-  sfd: {
+  variables: {
     nodes: {
       source: { x: 62, y: 242 }, inlet: { x: 232, y: 242 }, storage: { x: 442, y: 242 },
       outlet: { x: 666, y: 242 }, sink: { x: 872, y: 242 },
@@ -158,27 +149,16 @@ export const denseReservoirLayouts: ModelingLayouts = {
       pump: { x: 306, y: 387 }, "raw-storage": { x: 442, y: 555 },
       treat: { x: 634, y: 555 }, "clean-storage": { x: 837, y: 555 },
       supply: { x: 1034, y: 555 }, users: { x: 1203, y: 555 },
-      demand: { x: 1034, y: 375 }
-    },
-    routes: reservoirLayouts.sfd.routes,
-    flowLabelOffsets: { pump: { x: -63, y: -17 } }
-  },
-  cld: {
-    nodes: {
-      forecast: { x: 62, y: 522 }, inlet: { x: 62, y: 306 }, storage: { x: 332, y: 152 },
-      occupancy: { x: 746, y: 152 }, outlet: { x: 746, y: 385 }, "release-balance": { x: 580, y: 255 },
-      pump: { x: 305, y: 385 }, "raw-storage": { x: 305, y: 595 }, treat: { x: 545, y: 595 },
-      "clean-storage": { x: 813, y: 595 }, supply: { x: 1100, y: 595 }, demand: { x: 1100, y: 385 },
-      "supply-balance": { x: 959, y: 654 }
+      demand: { x: 1034, y: 375 }, "release-balance": { x: 582, y: 144 },
+      "supply-balance": { x: 944, y: 642 }
     },
     routes: {
-      ...reservoirLayouts.cld.routes,
-      "cld-storage-occupancy": { from: "top", to: "left", curve: [92, 105], labelAt: 0.82 },
-      "cld-outlet-storage": { from: "left", to: "right", curve: [225, 99], labelAt: 0.78 },
-      "storage-affects-pump": { from: "bottom", to: "top", curve: 48 },
-      "clean-affects-supply": { from: "right", to: "left", curve: 0 },
-      "supply-affects-clean": { from: "bottom", to: "bottom", curve: 128, labelAt: 0.77 }
-    }
+      ...reservoirLayouts.variables.routes,
+      "forecast-inlet": { from: "bottom", to: "top", curve: 0, labelAt: 0.72 },
+      "demand-supply": { from: "bottom", to: "top", curve: 0, labelAt: 0.66 },
+      "supply-affects-clean": { from: "bottom", fromOffset: -7, to: "bottom", toOffset: 38, curve: [154, 119], labelAt: 0.74 }
+    },
+    flowLabelOffsets: { ...reservoirLayouts.variables.flowLabelOffsets, pump: { x: -63, y: -17 }, supply: { x: 55, y: -2 } }
   },
   structure: {
     nodes: {
