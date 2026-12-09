@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -22,7 +22,62 @@
       "import": "./dist/index.js"
     },
     "./styles.css": "./dist/index.css",
-    "./clew-practice-form.css": "./dist/clew-practice-form.css"
+    "./ai-kit": {
+      "types": "./dist/types/components/ai-kit/chat.d.ts",
+      "default": "./dist/ai-kit.js"
+    },
+    "./ai-kit.css": "./dist/ai-kit.css",
+    "./ai-translate": {
+      "types": "./dist/types/components/ai-translate/translation.d.ts",
+      "default": "./dist/ai-translate.js"
+    },
+    "./ai-translate.css": "./dist/ai-translate.css",
+    "./clew-graph": {
+      "types": "./dist/types/components/clew/graph/index.d.ts",
+      "default": "./dist/clew-graph.js"
+    },
+    "./clew-graph.css": "./dist/clew-graph.css",
+    "./clew-outline": {
+      "types": "./dist/types/components/clew/outline/outline.d.ts",
+      "default": "./dist/clew-outline.js"
+    },
+    "./clew-outline.css": "./dist/clew-outline.css",
+    "./clew-practice-form.css": "./dist/clew-practice-form.css",
+    "./hidden-folders": {
+      "types": "./dist/types/components/hidden-folders/tree.d.ts",
+      "default": "./dist/hidden-folders.js"
+    },
+    "./hidden-folders.css": "./dist/hidden-folders.css",
+    "./html-files": {
+      "types": "./dist/types/components/html-files/html-files.d.ts",
+      "default": "./dist/html-files.js"
+    },
+    "./html-files.css": "./dist/html-files.css",
+    "./link-files": {
+      "types": "./dist/types/components/link-files/links.d.ts",
+      "default": "./dist/link-files.js"
+    },
+    "./link-files.css": "./dist/link-files.css",
+    "./manual-sort-tree": {
+      "types": "./dist/types/components/manual-sort-tree/tree.d.ts",
+      "default": "./dist/manual-sort-tree.js"
+    },
+    "./manual-sort-tree.css": "./dist/manual-sort-tree.css",
+    "./modora-test": {
+      "types": "./dist/types/components/modora-test/panel.d.ts",
+      "default": "./dist/modora-test.js"
+    },
+    "./modora-test.css": "./dist/modora-test.css",
+    "./personal-ledger": {
+      "types": "./dist/types/components/personal-ledger/ledger.d.ts",
+      "default": "./dist/personal-ledger.js"
+    },
+    "./personal-ledger.css": "./dist/personal-ledger.css",
+    "./plugin-manager": {
+      "types": "./dist/types/components/plugin-manager/catalog.d.ts",
+      "default": "./dist/plugin-manager.js"
+    },
+    "./plugin-manager.css": "./dist/plugin-manager.css"
   },
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",
@@ -32,17 +87,24 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "react": "^18.0.0 || ^19.0.0"
+    "react": "^18.0.0 || ^19.0.0",
+    "three": "0.185.1"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "three": { "optional": true }
   },
   "devDependencies": {
     "@storybook/addon-docs": "10.6.10",
     "@storybook/react-vite": "10.6.10",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/three": "0.185.1",
     "esbuild": "^0.25.12",
     "react": "19.0.0",
     "react-dom": "19.0.0",
     "storybook": "10.6.10",
+    "three": "0.185.1",
     "typescript": "^5.9.3",
     "vite": "^7.3.1"
   }

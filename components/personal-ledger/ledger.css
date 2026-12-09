@@ -1,0 +1,106 @@
+.personal-ledger-nav {
+  display: grid;
+  gap: var(--size-2-2, 4px);
+  padding: var(--size-4-2, 8px);
+}
+
+.personal-ledger-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-2, 8px);
+  background: transparent;
+  box-shadow: none;
+}
+
+.personal-ledger-nav button span:first-child {
+  display: inline-flex;
+}
+
+.personal-ledger-nav button:hover,
+.personal-ledger-nav button[aria-current="page"] {
+  background: var(--background-modifier-hover, #eee);
+}
+
+.personal-ledger-nav button[aria-current="page"] {
+  color: var(--text-accent, #684fc6);
+}
+
+.personal-ledger-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2, 4px);
+  padding: var(--size-2-1, 2px) var(--size-4-2, 8px);
+  border-radius: var(--radius-m, 8px);
+  background: color-mix(in srgb, var(--ledger-tag-tone, #6d8f7c) 18%, var(--background-primary, Canvas));
+}
+
+.personal-ledger-tag[data-tone="food"] { --ledger-tag-tone: #ad8054; }
+.personal-ledger-tag[data-tone="travel"] { --ledger-tag-tone: #6e91a1; }
+.personal-ledger-tag[data-tone="home"] { --ledger-tag-tone: #927c9d; }
+.personal-ledger-tag[data-tone="utility"] { --ledger-tag-tone: #7a8ba6; }
+.personal-ledger-tag[data-tone="gift"] { --ledger-tag-tone: #b07a6a; }
+.personal-ledger-tag[data-tone="health"] { --ledger-tag-tone: #5f8d86; }
+.personal-ledger-tag[data-tone="income"] { --ledger-tag-tone: #1b6a55; }
+
+.personal-ledger-tag > span:first-child {
+  display: inline-flex;
+  flex: none;
+}
+
+.personal-ledger-tag svg {
+  width: 1em;
+  height: 1em;
+}
+
+.personal-ledger-table {
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+  margin-block: var(--size-4-3, 12px);
+}
+
+.personal-ledger-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.personal-ledger-table th,
+.personal-ledger-table td {
+  padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+  border-bottom: 1px solid var(--background-modifier-border, #ddd);
+  text-align: start;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.personal-ledger-table th,
+.personal-ledger-inline-actions {
+  white-space: nowrap;
+}
+
+.personal-ledger-inline-actions button + button {
+  margin-inline-start: var(--size-4-2, 8px);
+}
+
+.personal-ledger-form {
+  display: grid;
+  gap: var(--size-4-2, 8px);
+  min-width: 0;
+}
+
+.personal-ledger-form .personal-ledger-actions {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+  margin-block-start: var(--size-4-2, 8px);
+}
+
+.personal-ledger-form .personal-ledger-error {
+  color: var(--text-error, #b91c1c);
+}
+
+.personal-ledger-form .personal-ledger-error:empty {
+  display: none;
+}

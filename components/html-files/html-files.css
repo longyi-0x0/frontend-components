@@ -1,0 +1,11 @@
+textarea.local-html-files-source {
+  box-sizing: border-box;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin: 0;
+  padding: var(--size-4-2, 8px);
+  overflow: auto;
+  resize: none;
+  font-family: var(--font-monospace, monospace);
+}

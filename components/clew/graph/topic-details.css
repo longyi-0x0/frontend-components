@@ -1,0 +1,99 @@
+.clew-topic-header {
+  position: relative;
+  padding-inline-end: 22px;
+}
+
+.clew-topic-header h2 {
+  margin: 0 0 var(--size-4-2, 8px);
+  font-size: var(--font-ui-large, 1.25rem);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.clew-topic-close {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -4px;
+  font-size: var(--font-ui-large, 1.25rem);
+  line-height: 1;
+}
+
+.clew-topic-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-smaller, 0.8rem);
+}
+
+.clew-topic-state::before {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.clew-topic-state:is([data-state="complete"], [data-state="learning"]) {
+  color: var(--text-normal, CanvasText);
+}
+
+.clew-topic-state[data-state="review"] {
+  color: #ffc061;
+}
+
+.clew-topic-section {
+  padding-block: var(--size-4-3, 12px);
+  border-bottom: 1px solid var(--background-modifier-border, #d4d2da);
+  overflow-wrap: anywhere;
+}
+
+.clew-topic-section h3 {
+  margin: 0 0 var(--size-4-2, 8px);
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-smaller, 0.8rem);
+}
+
+.clew-topic-section p,
+.clew-topic-section ul {
+  margin: 0;
+}
+
+.clew-topic-section ul {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.clew-topic-description {
+  white-space: pre-wrap;
+}
+
+.clew-topic-muted {
+  color: var(--text-muted, #64646d);
+}
+
+.clew-topic-section button.clew-topic-link {
+  height: auto;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--link-color, LinkText);
+  text-align: start;
+  white-space: normal;
+}
+
+.clew-topic-practice {
+  margin-top: auto;
+  padding-bottom: 0;
+  border: 0;
+}
+
+.clew-topic-practice :is(.clew-topic-muted, .clew-practice-error) {
+  margin-block: var(--size-4-2, 8px);
+}
+
+.clew-topic-practice .clew-practice-error {
+  color: var(--text-error, #b91c1c);
+}

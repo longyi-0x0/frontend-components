@@ -1,0 +1,150 @@
+.clew-course-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.clew-course-list .clew-course-list-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  padding-inline: var(--size-4-3, 12px);
+}
+
+.clew-course-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2, 8px);
+  color: var(--text-normal, CanvasText);
+  font-size: var(--font-ui-small, 0.875rem);
+  font-weight: var(--font-semibold, 600);
+}
+
+.clew-course-brand img {
+  display: block;
+  border-radius: 4px;
+}
+
+.clew-course-list-items {
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--size-4-2, 8px);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.clew-course-list :is(.clew-outline-row, .clew-outline-label, .clew-outline-toggle) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-1, 4px);
+  width: 100%;
+  min-width: 0;
+  min-height: 25px;
+  height: auto;
+  border: 0;
+  border-radius: var(--radius-s, 4px);
+  background: transparent;
+  box-shadow: none;
+  color: var(--nav-item-color, CanvasText);
+  font-size: var(--nav-item-size, 0.875rem);
+  text-align: start;
+}
+
+.clew-course-list :is(.clew-outline-section, .clew-outline-topic) {
+  padding: 0 var(--size-4-2, 8px) 0 0;
+}
+
+.clew-course-list .clew-outline-label {
+  flex: 1;
+  display: block;
+  padding: 0 var(--size-4-2, 8px) 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clew-outline-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clew-course-list :is(.clew-outline-toggle, .clew-outline-section-icon, .clew-outline-status) {
+  display: grid;
+  flex: none;
+  width: 20px;
+  place-items: center;
+  padding: 0;
+  color: var(--text-muted, #64646d);
+}
+
+.clew-course-list .svg-icon {
+  width: var(--icon-xs, 14px);
+  height: var(--icon-xs, 14px);
+}
+
+.clew-outline-branch {
+  margin: 0 0 0 10px;
+  padding: 0 0 0 7px;
+  border-inline-start: 1px solid var(--background-modifier-border, #d4d2da);
+  list-style: none;
+}
+
+.clew-course-list :is(.clew-outline-row:hover, .clew-outline-row:focus-within) {
+  background: var(--background-modifier-hover, #f2f0f5);
+}
+
+.clew-course-list :is(.clew-outline-row.is-active, .clew-outline-row.is-selected) {
+  background: var(--nav-item-background-active, #ece7f8);
+  color: var(--nav-item-color-active, CanvasText);
+}
+
+.clew-course-list .clew-outline-row.is-selected {
+  box-shadow: inset 2px 0 var(--interactive-accent, #6c4fc8);
+}
+
+.clew-outline-count {
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-smaller, 0.75rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.clew-outline-status:is([data-state="complete"], [data-state="learning"]) {
+  color: var(--text-normal, CanvasText);
+}
+
+.clew-outline-status[data-state="review"] {
+  color: #ffc061;
+}
+
+.clew-outline-course {
+  position: relative;
+}
+
+.clew-outline-course:is(.clew-drop-before, .clew-drop-after)::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--interactive-accent, #6c4fc8);
+  content: '';
+  pointer-events: none;
+}
+
+.clew-outline-course.clew-drop-before::after {
+  top: 0;
+}
+
+.clew-outline-course.clew-drop-after::after {
+  bottom: 0;
+}
+
+.clew-course-list-empty {
+  padding: var(--size-4-2, 8px) var(--size-4-4, 16px);
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-small, 0.875rem);
+}

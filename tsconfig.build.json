@@ -11,5 +11,5 @@
     "outDir": "dist/types",
     "rootDir": "."
   },
-  "include": ["index.ts"]
+  "include": ["index.ts", "components/**/*.ts", "components/**/*.tsx"]
 }

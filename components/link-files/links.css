@@ -1,0 +1,20 @@
+.local-link-children > a.local-link-child {
+  color: var(--nav-item-color, currentColor);
+  text-decoration: none;
+}
+
+.local-link-children > a.local-link-child:hover {
+  text-decoration: none;
+}
+
+.local-link-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-block: 0.6em;
+}
+
+.local-link-edit-row input {
+  flex: 1 1 9em;
+  min-width: 0;
+}

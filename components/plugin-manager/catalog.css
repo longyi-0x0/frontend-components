@@ -1,0 +1,26 @@
+.local-plugin-manager-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+  border-top: 1px solid var(--background-modifier-border, #d4d2da);
+  padding-block: var(--size-4-3, 12px);
+}
+
+.local-plugin-manager-name {
+  font-weight: var(--font-medium, 500);
+}
+
+.local-plugin-manager-description {
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-smaller, 0.8rem);
+  overflow-wrap: anywhere;
+}
+
+.local-plugin-manager-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--size-4-2, 8px);
+}
