@@ -6,7 +6,7 @@
 
 1. 使用 Node.js 24 执行 `npm ci`。
 2. 执行 `npm run storybook`，打开 `http://127.0.0.1:6006/`。用于直接开发场景。
-3. 用 `npm run build:storybook` 构建静态预览。关闭开发服务器后运行 `npm run preview:storybook`，把 `http://127.0.0.1:6006/` 填入 Obsidian 的「前端资源库」。
+3. 用 `npm run build:storybook` 构建静态预览。关闭开发服务器后运行 `npm run preview:storybook`，在浏览器访问 `http://127.0.0.1:6006/`。
 4. 用 `npm pack --dry-run` 检查 npm 文件。
 
 ## 插件集成
