@@ -24,7 +24,7 @@ import "@lonyi/frontend-components/styles.css";
 
 ### 系统建模画布
 
-从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `initialLayouts` 接入自己的系统。名称、单位、结构归属和反馈回路由模型提供。布局分别为 `structure`、`sfd`、`cld` 提供节点坐标和可选的连线路由。用 `onLayoutsChange` 接收拖动后的布局并按需持久化。Storybook 的「建模 / 系统建模画布」包含水库供水和工单处理两套模型。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
+从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `layouts` 渲染图形。模型参数存放在 `model.parameters`。用 `view` 指定 `structure`、`sfd` 或 `cld`，用 `zoom` 设置适应比例的倍数，用 `selection` 设置选中项。交互变化通过 `onSelectionChange` 和 `onLayoutsChange` 返回。也可以传入 `initialLayouts`，由组件保存拖动后的布局。Storybook 的参数在预览区外通过 Controls 配置。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
 
 ## 发布
 

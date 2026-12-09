@@ -81,8 +81,3 @@ const numbers = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 12 });
 export function formatValue(value: string | number) {
   return typeof value === "number" ? numbers.format(value) : value;
 }
-
-export function ownerName(model: SystemModel, owner: StructureOwner) {
-  const items = owner.type === "entity" ? model.entities : model.connections;
-  return items.find(item => item.id === owner.id)?.name ?? owner.id;
-}
