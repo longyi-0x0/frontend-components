@@ -1,7 +1,10 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: ["index.ts"],
+  entryPoints: {
+    index: "index.ts",
+    "clew-practice-form": "components/clew/practice-form.css"
+  },
   bundle: true,
   outdir: "dist",
   format: "esm",

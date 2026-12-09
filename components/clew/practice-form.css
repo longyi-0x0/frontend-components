@@ -1,0 +1,163 @@
+.clew-practice-form {
+  --clew-practice-accent: #d9a441;
+  --clew-practice-accent-soft: color-mix(in srgb, var(--clew-practice-accent) 14%, transparent);
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  max-height: min(76dvh, 860px);
+}
+
+.clew-practice-progress {
+  flex: none;
+  padding-block: var(--size-4-2, 8px);
+}
+
+.clew-practice-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-small, 0.875rem);
+}
+
+.clew-practice-progress-label span:first-child {
+  color: var(--text-normal, CanvasText);
+  font-weight: var(--font-semibold, 600);
+}
+
+.clew-practice-progress progress {
+  width: 100%;
+  height: 6px;
+  margin-top: var(--size-4-2, 8px);
+  accent-color: var(--clew-practice-accent);
+}
+
+.clew-practice-questions {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--size-4-3, 12px);
+  padding: var(--size-4-2, 8px) 2px var(--size-4-3, 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.clew-practice-question {
+  flex: none;
+  min-width: 0;
+  margin: 0;
+  padding: var(--size-4-3, 12px);
+  border: 1px solid var(--background-modifier-border, #d4d2da);
+  border-radius: var(--radius-m, 8px);
+  background: var(--background-secondary, #f6f5f8);
+}
+
+.clew-practice-question:focus-within {
+  border-color: color-mix(in srgb, var(--clew-practice-accent) 65%, var(--background-modifier-border, #d4d2da));
+}
+
+.clew-practice-prompt {
+  padding: 0 var(--size-4-1, 4px);
+  color: var(--text-normal, CanvasText);
+  font-size: var(--font-ui-medium, 1rem);
+  font-weight: var(--font-semibold, 600);
+  line-height: 1.45;
+}
+
+.clew-practice-options {
+  display: grid;
+  gap: var(--size-4-1, 4px);
+  margin-top: var(--size-4-3, 12px);
+}
+
+.clew-practice-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--size-4-2, 8px);
+  padding: var(--size-4-2, 8px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-s, 4px);
+  background: var(--background-primary, Canvas);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.clew-practice-question:enabled .clew-practice-choice:hover {
+  border-color: var(--background-modifier-border-hover, #9a97a5);
+  background: var(--background-primary-alt, #eeedf1);
+}
+
+.clew-practice-choice:has(input:checked) {
+  border-color: color-mix(in srgb, var(--clew-practice-accent) 65%, var(--background-modifier-border, #d4d2da));
+  background: var(--clew-practice-accent-soft);
+}
+
+.clew-practice-choice input[type="radio"] {
+  flex: none;
+}
+
+.clew-practice-question:disabled .clew-practice-choice {
+  cursor: default;
+}
+
+.clew-practice-choice:has(input:focus-visible) {
+  outline: 2px solid var(--interactive-accent, #6c4fc8);
+  outline-offset: -2px;
+}
+
+.clew-practice-explanation {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1, 4px);
+  margin: var(--size-4-3, 12px) 0 0;
+  padding-top: var(--size-4-3, 12px);
+  border-top: 1px solid var(--background-modifier-border, #d4d2da);
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-small, 0.875rem);
+}
+
+.clew-practice-result {
+  margin: 0;
+  padding: var(--size-4-3, 12px);
+  border: 1px solid color-mix(in srgb, var(--clew-practice-accent) 45%, var(--background-modifier-border, #d4d2da));
+  border-radius: var(--radius-m, 8px);
+  background: var(--clew-practice-accent-soft);
+  color: var(--text-normal, CanvasText);
+  text-align: center;
+}
+
+.clew-practice-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--size-4-2, 8px);
+  padding-top: var(--size-4-3, 12px);
+  border-top: 1px solid var(--background-modifier-border, #d4d2da);
+  color: var(--text-muted, #64646d);
+  font-size: var(--font-ui-smaller, 0.8rem);
+}
+
+.clew-practice-footer .clew-practice-error {
+  color: var(--text-error, #b91c1c);
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.clew-practice-footer button {
+  margin-inline-start: auto;
+}
+
+@media (max-width: 640px) {
+  .clew-practice-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .clew-practice-footer button {
+    width: 100%;
+  }
+}
