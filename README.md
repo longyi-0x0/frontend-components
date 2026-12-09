@@ -12,12 +12,12 @@
 ## 插件集成
 
 ```sh
-npm install @longyi-0x0/frontend-components react
+npm install @lonyi/frontend-components react
 ```
 
 ```tsx
-import { ActionButton } from "@longyi-0x0/frontend-components";
-import "@longyi-0x0/frontend-components/styles.css";
+import { ActionButton } from "@lonyi/frontend-components";
+import "@lonyi/frontend-components/styles.css";
 ```
 
 组件包以 ESM 提供 JavaScript、类型和 CSS。Obsidian 插件的构建应将组件和 React 打进 `main.js`，并合入部署用的 `styles.css`。
@@ -25,7 +25,7 @@ import "@longyi-0x0/frontend-components/styles.css";
 ## 发布
 
 1. 在 GitHub 仓库的 Settings → Pages 将 Source 设为 GitHub Actions。
-2. 在拥有 `@longyi-0x0` scope 的 npm 账号下完成包的首次发布。然后在 npm 的包设置中添加 GitHub Actions Trusted Publisher，填写仓库 `longyi-0x0/frontend-components` 和工作流文件 `release.yml`。
+2. 在拥有 `@lonyi` scope 的 npm 账号下完成包的首次发布。然后在 npm 的包设置中添加 GitHub Actions Trusted Publisher，填写仓库 `longyi-0x0/frontend-components` 和工作流文件 `release.yml`。
 3. 发布组件改动时更新 `package.json` 和 `package-lock.json` 的版本，合并到 `main`。工作流发布尚未出现在 npm 的版本，并将当前 Storybook 构建部署到 GitHub Pages。
 
 [GitHub Pages 配置](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)

@@ -1,9 +1,9 @@
 {
-  "name": "@longyi-0x0/frontend-components",
+  "name": "@lonyi/frontend-components",
   "version": "1.0.0",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
-  "repository": "github:longyi-0x0/frontend-components",
+  "repository": { "type": "git", "url": "git+https://github.com/longyi-0x0/frontend-components.git" },
   "files": ["dist"],
   "publishConfig": { "access": "public" },
   "sideEffects": ["**/*.css"],
