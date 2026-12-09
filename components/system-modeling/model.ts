@@ -1,0 +1,88 @@
+export type ModelingView = "structure" | "sfd" | "cld";
+
+export type Point = { x: number; y: number };
+export type Port = "top" | "right" | "bottom" | "left";
+
+export type RelationRoute = {
+  from?: Port;
+  to?: Port;
+  /** Control point distances along the two endpoint ports. */
+  curve?: number | [number, number];
+  labelAt?: number;
+};
+
+export type DiagramLayout = {
+  /** Node IDs are scoped to a view and must be unique within that view. */
+  nodes: Readonly<Record<string, Point>>;
+  /** Optional routing by edge ID. Structure spokes use `relationId/entityId`. */
+  routes?: Readonly<Record<string, RelationRoute>>;
+  /** Optional offsets from the valve's default label placement, by flow variable ID. */
+  flowLabelOffsets?: Readonly<Record<string, Point>>;
+};
+
+export type ModelingLayouts = Record<ModelingView, DiagramLayout>;
+
+export type StructureOwner = { type: "entity" | "connection"; id: string };
+export type ModelingSelection = StructureOwner | { type: "variable" | "loop"; id: string };
+
+type NamedItem = { id: string; name: string; description?: string };
+
+export type SystemEntity = NamedItem & { category?: string };
+export type StructureConnection = NamedItem & {
+  participantIds: readonly string[];
+  properties?: readonly { name: string; value: string }[];
+};
+export type SystemVariable = NamedItem & {
+  kind: "stock" | "flow" | "auxiliary";
+  unit: string;
+  owner: StructureOwner;
+  initialValue?: number;
+  formula?: string;
+  /** Optional fraction from 0 to 1 for the stock's level indicator. */
+  fill?: number;
+};
+export type SystemBoundary = NamedItem & { kind: "source" | "sink" };
+export type SystemFlow = {
+  variableId: string;
+  /** Stock variable or boundary IDs. */
+  from: string;
+  to: string;
+};
+export type CalculationDependency = { id: string; from: string; to: string };
+export type CausalInfluence = CalculationDependency & { sign: "+" | "−"; delay?: boolean };
+export type FeedbackLoop = NamedItem & {
+  label: string;
+  kind: "R" | "B";
+  /** Influence IDs in the order they are traversed. */
+  influenceIds: readonly string[];
+};
+export type ModelParameter = NamedItem & {
+  defaultValue: number | string;
+  unit: string;
+  owner: StructureOwner;
+  variableIds: readonly string[];
+};
+
+export type SystemModel = NamedItem & {
+  entities: readonly SystemEntity[];
+  connections: readonly StructureConnection[];
+  variables: readonly SystemVariable[];
+  boundaries: readonly SystemBoundary[];
+  flows: readonly SystemFlow[];
+  dependencies: readonly CalculationDependency[];
+  influences: readonly CausalInfluence[];
+  loops: readonly FeedbackLoop[];
+  parameters: readonly ModelParameter[];
+};
+
+export const variableLabels = { stock: "存量", flow: "流量", auxiliary: "辅助变量" };
+const numbers = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 12 });
+
+export function formatValue(value: string | number) {
+  return typeof value === "number" ? numbers.format(value) : value;
+}
+
+export function ownerName(model: SystemModel, owner: StructureOwner) {
+  const items = owner.type === "entity" ? model.entities : model.connections;
+  return items.find(item => item.id === owner.id)?.name ?? owner.id;
+}

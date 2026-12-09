@@ -1,0 +1,316 @@
+import React, { useId, type ReactNode } from "react";
+import { between, edgeGeometry, valveSegments, type diagramScene } from "./geometry";
+import { formatValue, variableLabels, type DiagramLayout, type ModelingSelection, type ModelingView, type Point, type SystemModel } from "./model";
+
+export type LoopProgress = { id: string; step: number } | null;
+
+type DiagramProps = {
+  model: SystemModel;
+  view: ModelingView;
+  layout: DiagramLayout;
+  scene: ReturnType<typeof diagramScene>;
+  selection: ModelingSelection | null;
+  loopProgress: LoopProgress;
+  scale: number;
+  onSelect: (selection: ModelingSelection) => void;
+};
+
+function label(value: string, max: number) {
+  const characters = Array.from(value);
+  return characters.length <= max ? value : `${characters.slice(0, max - 1).join("")}…`;
+}
+
+function ZoomLabel({ lines, y }: { lines: readonly string[]; y: number }) {
+  if (!lines.length) return null;
+  return (
+    <text className="sm-zoom-label" textAnchor="middle">
+      {lines.map((line, index) => <tspan key={index} x="0" y={y + index * 15}>{label(line, 44)}</tspan>)}
+    </text>
+  );
+}
+
+function Item({ children, id, type, name, active, move, className = "", onSelect }: {
+  children: ReactNode;
+  id: string;
+  type: ModelingSelection["type"];
+  name: string;
+  active: boolean;
+  move?: boolean;
+  className?: string;
+  onSelect: DiagramProps["onSelect"];
+}) {
+  const select = () => onSelect({ type, id });
+  return (
+    <g role="button" tabIndex={0} aria-label={name} aria-pressed={active} data-diagram-item=""
+      data-drag-id={move ? id : undefined} data-item-id={id}
+      className={`sm-item ${active ? "is-selected" : ""} ${className}`}
+      onClick={select} onKeyDown={event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        select();
+      }}>
+      <title>{name}</title>
+      {children}
+    </g>
+  );
+}
+
+function FlowArrow({ a, b }: { a: Point; b: Point }) {
+  const { x, y } = between(a, b, 0.57);
+  const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  return <path transform={`translate(${x} ${y}) rotate(${angle})`} d="M-5 -4.4 2 0-5 4.4Z" className="sm-flow-arrow" />;
+}
+
+export function Diagram({ model, view, layout, scene, selection, loopProgress, scale, onSelect }: DiagramProps) {
+  const marker = useId();
+  const { shapes, connections } = scene;
+  const isSelected = (type: ModelingSelection["type"], id: string) => selection?.type === type && selection.id === id;
+  const activeLoop = loopProgress && model.loops.find(loop => loop.id === loopProgress.id);
+  const loopEdges = activeLoop
+    ? activeLoop.influenceIds.flatMap(id => model.influences.filter(edge => edge.id === id))
+    : [];
+  const loopStep = loopProgress?.step ?? 0;
+  const reached = new Set(loopEdges.slice(0, Math.ceil(loopStep / 2)).map(edge => edge.id));
+  const loopNodeIds = new Set([loopEdges[0]?.from, ...loopEdges.slice(0, Math.floor(loopStep / 2)).map(edge => edge.to)]);
+  const unitVisible = scale >= 0.6;
+  const expandedLabels = scale >= 1.38;
+  const nameLength = scale < 0.65 ? 7 : 11;
+  const arrow = `url(#${marker}-arrow)`;
+
+  return (
+    <>
+      <defs>
+        <marker id={`${marker}-arrow`} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto" markerUnits="userSpaceOnUse">
+          <path d="m1.5 1.2 7 3.8-7 3.8" fill="none" stroke="context-stroke" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round"/>
+        </marker>
+      </defs>
+
+      {view === "structure" && model.connections.map(connection => {
+        const ids = connection.participantIds;
+        const hub = connections.get(connection.id);
+        const active = isSelected("connection", connection.id);
+        if (ids.length === 2) {
+          const from = shapes.get(ids[0]);
+          const to = shapes.get(ids[1]);
+          if (!from || !to) return null;
+          const route = layout.routes?.[connection.id];
+          const geometry = edgeGeometry(from, to, route);
+          const point = geometry.pointAt(route?.labelAt ?? 0.5);
+          const width = Math.max(75, Math.min(connection.name.length, nameLength) * 12 + 19);
+          return (
+            <Item key={connection.id} id={connection.id} type="connection" name={connection.name} active={active} onSelect={onSelect} className="sm-relation">
+              <path d={geometry.path} className="sm-relation-line"/>
+              <path d={geometry.path} className="sm-hit-line"/>
+              <g transform={`translate(${point.x} ${point.y})`}>
+                <rect className="sm-outline" x={-width / 2} y="-12" width={width} height="24" rx="7"/>
+                <text className="sm-edge-name" textAnchor="middle" y="4">{label(connection.name, nameLength)}</text>
+              </g>
+            </Item>
+          );
+        }
+        if (!hub) return null;
+        return ids.map(id => {
+          const from = shapes.get(id);
+          if (!from) return null;
+          const geometry = edgeGeometry(from, hub, layout.routes?.[`${connection.id}/${id}`]);
+          return (
+            <g key={`${connection.id}/${id}`} className={`sm-relation sm-relation-spoke ${active ? "is-selected" : ""}`}
+              data-diagram-item="" onClick={() => onSelect({ type: "connection", id: connection.id })}>
+              <path d={geometry.path} className="sm-relation-line"/>
+              <path d={geometry.path} className="sm-hit-line"/>
+            </g>
+          );
+        });
+      })}
+
+      {view === "sfd" && model.flows.map(flow => {
+        const from = shapes.get(flow.from);
+        const to = shapes.get(flow.to);
+        const valve = shapes.get(flow.variableId);
+        if (!from || !to || !valve) return null;
+        const parts = valveSegments(from, valve, to);
+        const active = isSelected("variable", flow.variableId);
+        return (
+          <g key={flow.variableId} className={`sm-pipe ${active ? "is-selected" : ""}`} data-diagram-item=""
+            onClick={() => onSelect({ type: "variable", id: flow.variableId })}>
+            {parts.map((part, i) => (
+              <g key={i}>
+                <path d={part.path} className="sm-pipe-bed"/>
+                <path d={part.path} className="sm-pipe-line"/>
+                <FlowArrow a={part.start} b={part.end}/>
+                <path d={part.path} className="sm-hit-line"/>
+              </g>
+            ))}
+          </g>
+        );
+      })}
+
+      {view === "sfd" && model.dependencies.map(edge => {
+        const from = shapes.get(edge.from);
+        const to = shapes.get(edge.to);
+        if (!from || !to) return null;
+        return <path key={edge.id} className="sm-dependency" d={edgeGeometry(from, to, layout.routes?.[edge.id], 4).path} markerEnd={arrow}/>;
+      })}
+
+      {view === "cld" && model.influences.map(edge => {
+        const from = shapes.get(edge.from);
+        const to = shapes.get(edge.to);
+        if (!from || !to) return null;
+        const route = layout.routes?.[edge.id];
+        const geometry = edgeGeometry(from, to, route, 5);
+        const sign = geometry.pointAt(route?.labelAt ?? 0.78);
+        const delay = geometry.pointAt(0.47);
+        const tangent = geometry.pointAt(0.48);
+        const angle = Math.atan2(tangent.y - delay.y, tangent.x - delay.x) * 180 / Math.PI;
+        const highlighted = reached.has(edge.id);
+        return (
+          <g key={edge.id} data-influence-id={edge.id} className={`sm-causal ${highlighted ? "is-highlighted" : activeLoop ? "is-muted" : ""}`}>
+            <path className="sm-causal-line" d={geometry.path} markerEnd={arrow}/>
+            {edge.delay && <path aria-label="有延迟" className="sm-delay" transform={`translate(${delay.x} ${delay.y}) rotate(${angle})`} d="m-6 4 4-8m2 8 4-8"/>}
+            <circle className="sm-sign" cx={sign.x} cy={sign.y} r="9"/>
+            <text className="sm-sign-text" x={sign.x} y={sign.y} dy=".34em" textAnchor="middle">{edge.sign}</text>
+          </g>
+        );
+      })}
+
+      {view === "structure" && model.entities.map(entity => {
+        const shape = shapes.get(entity.id);
+        if (!shape) return null;
+        const relation = selection?.type === "connection"
+          ? model.connections.find(item => item.id === selection.id)
+          : undefined;
+        const participating = relation?.participantIds.includes(entity.id);
+        const displayedName = label(entity.name, 7);
+        return (
+          <Item key={entity.id} id={entity.id} type="entity" name={entity.name} active={isSelected("entity", entity.id)}
+            move onSelect={onSelect} className={`sm-entity ${participating ? "is-participant" : ""}`}>
+            <g transform={`translate(${shape.x} ${shape.y})`}>
+              <rect className="sm-outline" x="-77" y="-34" width="154" height="68" rx="9"/>
+              <rect className="sm-entity-emblem" x="-63" y="-13" width="26" height="26" rx="6"/>
+              <path className="sm-emblem-icon" d="m-57 -2 7-4 7 4-7 4-7-4Zm0 4 7 4 7-4"/>
+              <text className="sm-node-name" x="-27" y={entity.category && unitVisible ? -2 : 5}>{displayedName}</text>
+              {entity.category && unitVisible && <text className="sm-node-caption" x="-27" y="17">{label(entity.category, 8)}</text>}
+              {expandedLabels && displayedName !== entity.name && <ZoomLabel lines={[entity.name]} y={-46}/>}
+            </g>
+          </Item>
+        );
+      })}
+
+      {view === "structure" && model.connections.map(connection => {
+        const hub = connections.get(connection.id);
+        if (!hub) return null;
+        return (
+          <Item key={connection.id} id={connection.id} type="connection" name={connection.name} active={isSelected("connection", connection.id)}
+            move onSelect={onSelect} className="sm-relation sm-hub">
+            <g transform={`translate(${hub.x} ${hub.y})`}>
+              <rect className="sm-outline" x={-hub.width / 2} y="-16" width={hub.width} height="32" rx="8"/>
+              <path className="sm-hub-symbol" transform={`translate(${-hub.width / 2 + 16} 0)`} d="m0-5 5 5-5 5-5-5Z"/>
+              <text className="sm-edge-name" x={-hub.width / 2 + 28} y="4">{label(connection.name, 12)}</text>
+            </g>
+          </Item>
+        );
+      })}
+
+      {view === "sfd" && model.boundaries.map(boundary => {
+        const shape = shapes.get(boundary.id);
+        if (!shape) return null;
+        return (
+          <g key={boundary.id} transform={`translate(${shape.x} ${shape.y})`} className="sm-boundary"
+            data-drag-id={boundary.id} role="img" aria-label={boundary.name}>
+            <title>{boundary.name}</title>
+            <circle className="sm-boundary-halo" r="35"/>
+            <circle className="sm-boundary-ring" r="30"/>
+            <path className="sm-boundary-icon" d={boundary.kind === "source"
+              ? "M-3-10h-9v20h9M-5 0h17m-5-5 5 5-5 5"
+              : "M3-10h9v20H3M-13 0H5m-5-5 5 5-5 5"}/>
+            <text className="sm-node-name" y="54" textAnchor="middle">{label(boundary.name, nameLength)}</text>
+            {unitVisible && <text className="sm-boundary-type" y="73" textAnchor="middle">{boundary.kind === "source" ? "系统来源" : "系统去向"}</text>}
+          </g>
+        );
+      })}
+
+      {view !== "structure" && model.variables.map(variable => {
+        const shape = shapes.get(variable.id);
+        if (!shape) return null;
+        const isStock = variable.kind === "stock";
+        const isFlow = variable.kind === "flow";
+        const highlighted = Boolean(activeLoop) && loopNodeIds.has(variable.id);
+        const emphasis = highlighted ? "is-highlighted" : activeLoop ? "is-muted" : "";
+        const fill = Math.min(1, Math.max(0, variable.fill ?? 0));
+        const value = variable.initialValue === undefined ? variable.unit : `${formatValue(variable.initialValue)} ${variable.unit}`;
+        const displayedName = label(variable.name, view === "cld" ? 8 : isStock ? 9 : isFlow ? nameLength : 7);
+        const labelOffset = layout.flowLabelOffsets?.[variable.id];
+        const zoomLines: string[] = [];
+        if (expandedLabels && displayedName !== variable.name) zoomLines.push(variable.name);
+        if (expandedLabels && variable.formula) zoomLines.push(variable.formula);
+        return (
+          <Item key={variable.id} id={variable.id} type="variable" name={variable.name} active={isSelected("variable", variable.id)}
+            move onSelect={onSelect} className={`sm-variable sm-${view}-${variable.kind} ${emphasis}`}>
+            <g transform={`translate(${shape.x} ${shape.y})`}>
+              {view === "cld" ? (
+                <>
+                  <rect className="sm-outline" x="-86" y="-33" width="172" height="66" rx="12"/>
+                  <circle className={`sm-kind-dot sm-kind-${variable.kind}`} cx="-66" cy={unitVisible ? -7 : 0} r="4"/>
+                  <text className="sm-node-name" x="-54" y={unitVisible ? -2 : 5}>{displayedName}</text>
+                  {unitVisible && <text className="sm-node-caption" x="-54" y="17">{variableLabels[variable.kind]}{variable.unit && ` · ${variable.unit}`}</text>}
+                </>
+              ) : isStock ? (
+                <>
+                  <rect className="sm-outline" x="-94" y="-62" width="188" height="124" rx="11"/>
+                  <path className="sm-stock-ticks" d="M-90-40h8m-8 20h5m-5 20h8m-8 20h5m-5 20h8M90-40h-8m8 20h-5m5 20h-8m8 20h-5m5 20h-8"/>
+                  {variable.fill !== undefined && (
+                    <g aria-hidden="true">
+                      <rect className="sm-stock-level-track" x="-76" y="34" width="152" height="11" rx="3"/>
+                      {fill > 0 && <rect className="sm-stock-level" x="-76" y="34" width={152 * fill} height="11" rx="3"/>}
+                    </g>
+                  )}
+                  {unitVisible && <text className="sm-stock-kicker" y="-30" textAnchor="middle">存量</text>}
+                  <text className="sm-node-name sm-stock-name" y={unitVisible ? -5 : 3} textAnchor="middle">{displayedName}</text>
+                  {unitVisible && value && <text className="sm-node-unit sm-stock-value" y="15" textAnchor="middle">{value}</text>}
+                </>
+              ) : isFlow ? (
+                <>
+                  <circle className="sm-outline" r="19.5"/>
+                  <path className="sm-valve" d="M-9-6.5 9 6.5v-13L-9 6.5Z"/>
+                  <g transform={labelOffset ? `translate(${labelOffset.x} ${labelOffset.y})` : undefined}>
+                    <rect className="sm-flow-label-hit" x="-64" y="22" width="128" height={unitVisible ? 43 : 25}/>
+                    <text className="sm-node-name" y="42" textAnchor="middle">{displayedName}</text>
+                    {unitVisible && <text className="sm-node-unit" y="60" textAnchor="middle">{variable.unit}</text>}
+                    <ZoomLabel lines={zoomLines} y={78}/>
+                  </g>
+                </>
+              ) : (
+                <>
+                  <rect className="sm-outline" x="-77.5" y="-29" width="155" height="58" rx="11"/>
+                  <circle className="sm-aux-icon-bg" cx="-53" cy="0" r="12"/>
+                  <path className="sm-aux-icon" d="M-59 1c3-8 5 6 11-2"/>
+                  <text className="sm-node-name" x="-34" y={unitVisible ? -2 : 5}>{displayedName}</text>
+                  {unitVisible && <text className="sm-node-caption" x="-34" y="16">{variableLabels[variable.kind]}{variable.unit && ` · ${variable.unit}`}</text>}
+                </>
+              )}
+              {(view === "cld" || !isFlow) && <ZoomLabel lines={zoomLines} y={-shape.height / 2 - 12 - (zoomLines.length - 1) * 15}/>}
+            </g>
+          </Item>
+        );
+      })}
+
+      {view === "cld" && model.loops.map(loop => {
+        const point = layout.nodes[loop.id];
+        if (!point) return null;
+        const active = isSelected("loop", loop.id);
+        const width = Math.max(113, Math.min(loop.name.length, nameLength) * 13 + 50);
+        return (
+          <Item key={loop.id} id={loop.id} type="loop" name={`${loop.label} ${loop.name}`} active={active}
+            move onSelect={onSelect} className={`sm-loop ${activeLoop && !active ? "is-muted" : ""}`}>
+            <g transform={`translate(${point.x} ${point.y})`}>
+              <rect className="sm-outline" x={-width / 2} y="-17" width={width} height="34" rx="9"/>
+              <rect className="sm-loop-code-bg" x={-width / 2 + 6} y="-11" width="31" height="22" rx="5"/>
+              <text className="sm-loop-code" x={-width / 2 + 21.5} y="4" textAnchor="middle">{loop.label}</text>
+              <text className="sm-edge-name" x={-width / 2 + 44} y="4">{label(loop.name, nameLength)}</text>
+            </g>
+          </Item>
+        );
+      })}
+    </>
+  );
+}

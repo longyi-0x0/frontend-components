@@ -22,6 +22,10 @@ import "@lonyi/frontend-components/styles.css";
 
 组件包以 ESM 提供 JavaScript、类型和 CSS。Obsidian 插件的构建应将组件和 React 打进 `main.js`，并合入部署用的 `styles.css`。
 
+### 系统建模画布
+
+从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `initialLayouts` 接入自己的系统。名称、单位、结构归属和反馈回路由模型提供。布局分别为 `structure`、`sfd`、`cld` 提供节点坐标和可选的连线路由。用 `onLayoutsChange` 接收拖动后的布局并按需持久化。Storybook 的「建模 / 系统建模画布」包含水库供水和工单处理两套模型。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
+
 ## 发布
 
 1. 在 GitHub 仓库的 Settings → Pages 将 Source 设为 GitHub Actions。
