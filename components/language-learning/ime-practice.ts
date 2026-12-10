@@ -1,11 +1,14 @@
 import "./ime-practice.css";
 
+type PracticeWord = { text: string; language: string };
+
 export type ImePracticeState =
-  | {
+  | PracticeWord & {
     kind: "question";
     turn: number;
-    text: string;
-    language: string;
+    previous: readonly PracticeWord[];
+    upcoming: readonly PracticeWord[];
+    canSkip: boolean;
     note?: string;
     busy: boolean;
     feedback: string;
@@ -28,12 +31,25 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
 
   const question = doc.createElement("div");
   question.className = "language-learning-question";
-  const word = doc.createElement("div");
-  word.className = "language-learning-word";
+  const strip = doc.createElement("div");
+  strip.className = "language-learning-strip";
+  strip.dir = "ltr";
+  const slots = ["past", "past", "current", "next", "next"].map(position => {
+    const slot = doc.createElement("div");
+    slot.className = `language-learning-word is-${position}`;
+    if (position !== "current") slot.setAttribute("aria-hidden", "true");
+    const text = doc.createElement("span");
+    text.dir = "auto";
+    slot.append(text);
+    strip.append(slot);
+    return text;
+  });
   const note = doc.createElement("p");
   const input = doc.createElement("input");
   input.type = "text";
   input.setAttribute("aria-label", "用输入法打出原词");
+  input.setAttribute("aria-keyshortcuts", "Enter Space");
+  input.placeholder = "空格或回车提交";
   input.autocomplete = "off";
   input.setAttribute("autocapitalize", "off");
   input.spellcheck = false;
@@ -53,19 +69,24 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   const help = doc.createElement("p");
   help.className = "language-learning-hint";
   help.setAttribute("aria-live", "polite");
-  question.append(word, note, input, controls, feedback, help);
+  question.append(strip, input, note, controls, feedback, help);
   const message = doc.createElement("p");
   panel.append(question, message);
 
   let composing = false;
   let turn: number | undefined;
+  let wordSeparators = 0;
   const submitInput = () => {
     if (input.value.trim() && !composing && !submit.disabled) actions.onSubmit(input.value);
   };
   input.addEventListener("compositionstart", () => { composing = true; });
   input.addEventListener("compositionend", () => { composing = false; });
   input.addEventListener("keydown", event => {
-    if (event.key !== "Enter" || composing || event.isComposing || event.keyCode === 229) return;
+    const space = event.key === " ";
+    if ((!space && event.key !== "Enter") || composing || event.isComposing || event.keyCode === 229 ||
+      event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (space && (event.shiftKey || input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length ||
+      (input.value.trim().match(/\s+/gu)?.length ?? 0) < wordSeparators)) return;
     event.preventDefault();
     if (!event.repeat) submitInput();
   });
@@ -83,14 +104,19 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
         turn = undefined;
         return;
       }
-      word.lang = state.language;
       input.lang = state.language;
-      word.textContent = state.text;
+      wordSeparators = state.text.match(/\s+/gu)?.length ?? 0;
+      const words = [state.previous.at(-2), state.previous.at(-1), state, state.upcoming[0], state.upcoming[1]];
+      for (const [index, text] of slots.entries()) {
+        const word = words[index];
+        text.lang = word?.language ?? "";
+        text.textContent = word?.text ?? "";
+      }
       note.hidden = !state.note;
       note.textContent = state.note ?? "";
       input.readOnly = state.busy;
       submit.disabled = state.busy;
-      skip.disabled = state.busy;
+      skip.disabled = state.busy || !state.canSkip;
       hint.disabled = state.busy || Boolean(state.hint);
       feedback.textContent = state.feedback;
       help.hidden = !state.hint;
