@@ -1,4 +1,4 @@
-export const todoRegions = ['pending', 'in-progress', 'done', 'archived'] as const;
+export const todoRegions = ['in-progress', 'pending', 'done', 'archived'] as const;
 export type TodoStatus = (typeof todoRegions)[number];
 
 export const todoRegionLabels: Record<TodoStatus, string> = {
@@ -27,6 +27,16 @@ export function todoDeadline(value: string): Date | undefined {
   anchor.setDate(anchor.getDate() + 1);
   anchor.setHours(0, 0, 0, 0);
   return anchor;
+}
+
+export const todoDatePattern = /(?<![A-Za-z0-9_@/])@(?:\d{4}|\d{2})\/\d{2}\/\d{2}(?![A-Za-z0-9_/])/u;
+
+export function dateFromTodoToken(value: string): string | undefined {
+  const match = /^@(\d{4}|\d{2})\/(\d{2})\/(\d{2})$/.exec(value);
+  if (!match) return;
+  const [, year, month, day] = match;
+  const date = `${year.length === 2 ? '20' + year : year}-${month}-${day}`;
+  return todoDeadline(date) ? date : undefined;
 }
 
 export function todoRemaining(value: string, now: number): string {

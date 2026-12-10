@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import './editor.css';
-import { isClosedStatus, todoDeadline, todoRegionLabels, todoRegions, todoRemaining, todoStatus, type TodoStatus } from './fields';
+import { dateFromTodoToken, isClosedStatus, todoDatePattern, todoDeadline, todoRegionLabels, todoRegions, todoRemaining, todoStatus, type TodoStatus } from './fields';
 
 export { isClosedStatus, todoDeadline, todoRegionLabels, todoRegions, todoStatus, type TodoStatus } from './fields';
 
@@ -11,7 +11,6 @@ export interface TodoTask {
   done: boolean;
   parent?: number;
   status?: TodoStatus;
-  due?: string;
 }
 
 export interface TodoPosition {
@@ -27,12 +26,11 @@ export interface TodoDrop {
 }
 
 export type TodoAction =
-  | ({ type: 'add'; title: string; due?: string } & TodoPosition)
+  | ({ type: 'add'; title: string } & TodoPosition)
   | { type: 'rename'; id: number; title: string; previous: string }
   | { type: 'toggle'; id: number; done: boolean }
   | ({ type: 'move'; id: number } & TodoPosition)
   | { type: 'drop'; id: number; drop: TodoDrop }
-  | { type: 'set-due'; id: number; due?: string; rename?: { title: string; previous: string } }
   | { type: 'remove'; id: number; previous: string };
 
 export interface TodoEditorProps {
@@ -45,15 +43,24 @@ export interface TodoEditorProps {
   onTaskDetails: (id: number) => void;
 }
 
-const tokenPattern = /\[\[([^\]\n]+)\]\]|(?<!\S)#([\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*)/gu;
+const tokenPattern = new RegExp(String.raw`\[\[([^\]\n]+)\]\]|(?<!\S)#([\p{L}\p{N}_-]+(?:\/[\p{L}\p{N}_-]+)*)|(${todoDatePattern.source})`, 'gu');
 
 export function todoTags(title: string): string[] {
   return [...title.matchAll(tokenPattern)].flatMap(match => match[2] ? [match[2].toLowerCase()] : []);
 }
 
-function TaskText({ title, onOpenLink }: Pick<TodoEditorProps, 'onOpenLink'> & { title: string }) {
+export function inlineTodoDeadline(title: string): string | undefined {
+  for (const match of title.matchAll(tokenPattern)) {
+    const date = match[3] && dateFromTodoToken(match[3]);
+    if (date) return date;
+  }
+}
+
+function TaskText({ task, now, onOpenLink }: Pick<TodoEditorProps, 'onOpenLink'> & { task: TodoTask; now: number }) {
+  const { title } = task;
   const content: ReactNode[] = [];
   let end = 0;
+  let deadlineShown = false;
   for (const match of title.matchAll(tokenPattern)) {
     content.push(title.slice(end, match.index));
     if (match[1]) {
@@ -62,8 +69,17 @@ function TaskText({ title, onOpenLink }: Pick<TodoEditorProps, 'onOpenLink'> & {
         onClick={event => { event.preventDefault(); onOpenLink(target, event.ctrlKey || event.metaKey); }}>
         {alias || target}
       </a>);
-    } else {
+    } else if (match[2]) {
       content.push(<span className="fc-todo-tag" key={match.index}>{match[0]}</span>);
+    } else {
+      const date = !deadlineShown && dateFromTodoToken(match[0]);
+      if (date) {
+        deadlineShown = true;
+        content.push(<span className="fc-todo-due-chip" key={match.index} title={`截止日期 ${date}`}
+          data-overdue={!task.done && (todoDeadline(date)?.getTime() ?? Infinity) <= now}>
+          {task.done ? date : todoRemaining(date, now)}
+        </span>);
+      } else content.push(match[0]);
     }
     end = match.index + match[0].length;
   }
@@ -80,30 +96,21 @@ interface RowProps {
   now: number;
   drag: {
     active: boolean;
-    start: (event: ReactPointerEvent<HTMLButtonElement>) => void;
-    move: (event: ReactPointerEvent<HTMLButtonElement>) => void;
-    end: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+    start: (event: ReactPointerEvent<HTMLInputElement>) => void;
+    move: (event: ReactPointerEvent<HTMLInputElement>) => void;
+    end: (event: ReactPointerEvent<HTMLInputElement>) => void;
     cancel: () => void;
-    key: (event: KeyboardEvent<HTMLButtonElement>) => void;
+    ignoreClick: () => boolean;
+    key: (event: KeyboardEvent<HTMLInputElement>) => void;
   };
   onAction: TodoEditorProps['onAction'];
   onOpenLink: TodoEditorProps['onOpenLink'];
   onTaskDetails: TodoEditorProps['onTaskDetails'];
   onInsert: (after: number, position: TodoPosition) => void;
-  onDraftMove: (position: TodoPosition, title: string, due?: string) => void;
+  onDraftMove: (position: TodoPosition, title: string) => void;
   onDraftClose: () => void;
   onFocusTask: (id: number) => void;
   onError: (error: unknown) => void;
-}
-
-type SlashToken = { from: number; to: number };
-type TaskPopup = { kind: 'slash'; token: SlashToken } | { kind: 'date'; token?: SlashToken };
-
-function slashToken(value: string, cursor: number): SlashToken | undefined {
-  const command = /(?:^|\s)(\/[^\s/\[\]]*)$/u.exec(value.slice(0, cursor))?.[1];
-  if (!command) return;
-  const query = command.slice(1).toLowerCase();
-  if (['截止日期', 'due', 'date'].some(option => option.startsWith(query))) return { from: cursor - command.length, to: cursor };
 }
 
 function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, onOpenLink, onTaskDetails, onInsert,
@@ -111,19 +118,12 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.title);
   const [busy, setBusy] = useState(false);
-  const [popup, setPopup] = useState<TaskPopup>();
-  const [draftDue, setDraftDue] = useState(task.due);
-  const [date, setDate] = useState('');
   const field = useRef<HTMLTextAreaElement>(null);
-  const row = useRef<HTMLDivElement>(null);
-  const dateField = useRef<HTMLInputElement>(null);
-  const dueChip = useRef<HTMLButtonElement>(null);
   const lock = useRef(false);
   const ignoreBlur = useRef(false);
   const skipCleanup = useRef(false);
   const saveOnClose = useRef<() => void>(() => {});
   const draft = task.id === 0;
-  const due = draft ? draftDue : task.due;
   const cleaned = () => value.replace(/[\r\n]+/g, ' ').trim();
 
   useLayoutEffect(() => {
@@ -133,24 +133,10 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
     }
   }, [editing]);
 
-  useLayoutEffect(() => {
-    if (popup?.kind === 'date') dateField.current?.focus();
-  }, [popup?.kind]);
-
-  useEffect(() => {
-    if (!popup || !row.current) return;
-    const doc = row.current.ownerDocument;
-    const outside = (event: globalThis.PointerEvent) => {
-      if (!event.composedPath().includes(row.current!)) setPopup(undefined);
-    };
-    doc.addEventListener('pointerdown', outside);
-    return () => doc.removeEventListener('pointerdown', outside);
-  }, [popup]);
-
   async function commit() {
     const title = cleaned();
     if (!title) return undefined;
-    if (draft) return onAction({ type: 'add', title, parent: task.parent, status: task.status, due });
+    if (draft) return onAction({ type: 'add', title, parent: task.parent, status: task.status });
     if (title !== task.title) await onAction({ type: 'rename', id: task.id, title, previous: task.title });
     return task.id;
   }
@@ -174,18 +160,6 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
 
   function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return;
-    if (popup?.kind === 'slash') {
-      if (event.key === 'Enter' || event.key === 'Tab') {
-        event.preventDefault();
-        openDate(popup.token);
-        return;
-      }
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setPopup(undefined);
-        return;
-      }
-    }
     if (event.key === 'Escape') {
       event.preventDefault();
       ignoreBlur.current = true;
@@ -226,7 +200,7 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
       if (draft) {
         ignoreBlur.current = true;
         skipCleanup.current = true;
-        onDraftMove({ ...position, status: region }, cleaned(), due);
+        onDraftMove({ ...position, status: region }, cleaned());
       } else {
         perform(async () => {
           await commit();
@@ -239,38 +213,9 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
     }
   }
 
-  function openDate(token?: SlashToken) {
-    setDate(due ?? '');
-    setPopup({ kind: 'date', token });
-  }
-
-  function applyDate(next?: string) {
-    const token = popup?.kind === 'date' ? popup.token : undefined;
-    const withoutCommand = token ? value.slice(0, token.from) + value.slice(token.to) : value;
-    if (draft) {
-      setDraftDue(next);
-      setValue(withoutCommand.trim());
-      setPopup(undefined);
-      field.current?.focus();
-      return;
-    }
-    const title = withoutCommand.replace(/[\r\n]+/g, ' ').trim();
-    const rename = editing && title && title !== task.title ? { title, previous: task.title } : undefined;
-    perform(async () => {
-      await onAction({ type: 'set-due', id: task.id, due: next, rename });
-      skipCleanup.current = true;
-      if (editing) {
-        setValue(title || task.title);
-        field.current?.focus();
-      }
-      setPopup(undefined);
-    });
-  }
-
-  return <div className="fc-todo-task" ref={row} data-task-id={task.id} data-done={task.done} data-dragging={drag.active || undefined}
+  return <div className="fc-todo-task" data-task-id={task.id} data-done={task.done} data-dragging={drag.active || undefined}
     onBlur={event => {
       if (event.currentTarget.contains(event.relatedTarget)) return;
-      setPopup(undefined);
       if (editing && !ignoreBlur.current && !lock.current) perform(async () => {
         await commit();
         skipCleanup.current = true;
@@ -280,27 +225,28 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
       ignoreBlur.current = false;
     }}
     style={{ marginInlineStart: `min(${depth * 18}px, 32%)` }}>
-    {draft
-      ? <span className="fc-todo-drag-spacer" />
-      : <button type="button" className="fc-todo-drag-handle" aria-label="拖动任务" title="拖动任务"
+    <span className="fc-todo-check" data-held={drag.active || undefined}>
+      <input className="fc-todo-task-checkbox" type="checkbox" checked={task.done} disabled={draft || busy}
+        aria-label={`完成 ${task.title}`} title={draft ? undefined : '点击完成，长按拖动任务'}
         aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
         onPointerDown={drag.start} onPointerMove={drag.move} onPointerUp={drag.end}
-        onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel} onKeyDown={drag.key} />}
-    <input type="checkbox" checked={task.done} disabled={draft || busy} aria-label={`完成 ${task.title}`}
-      onChange={event => {
-        const done = event.currentTarget.checked;
-        perform(async () => { await onAction({ type: 'toggle', id: task.id, done }); });
-      }} />
+        onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel} onKeyDown={drag.key}
+        onContextMenu={event => { if (drag.active) event.preventDefault(); }}
+        onClick={event => { if (event.detail && drag.ignoreClick()) event.preventDefault(); }}
+        onChange={event => {
+          const input = event.nativeEvent;
+          if ('detail' in input && input.detail && drag.ignoreClick()) return;
+          const done = event.currentTarget.checked;
+          perform(async () => { await onAction({ type: 'toggle', id: task.id, done }); });
+        }} />
+    </span>
     {editing
       ? <div className="fc-todo-edit">
         <span aria-hidden="true">{value}{'\u200b'}</span>
         <textarea ref={field} rows={1} aria-label="任务标题" readOnly={busy} value={value}
           onChange={event => {
-            const next = event.currentTarget.value;
             skipCleanup.current = false;
-            setValue(next);
-            const token = slashToken(next, event.currentTarget.selectionStart);
-            setPopup(token ? { kind: 'slash', token } : undefined);
+            setValue(event.currentTarget.value);
           }} onKeyDown={handleKey} />
       </div>
       : <div className="fc-todo-title" tabIndex={0} aria-label={draft ? '输入任务' : undefined}
@@ -318,50 +264,27 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
           setValue(task.title);
           setEditing(true);
         }}>
-        {draft ? <span className="fc-todo-muted">输入任务</span> : <TaskText title={task.title} onOpenLink={onOpenLink} />}
+        {draft ? <span className="fc-todo-muted">输入任务</span> : <TaskText task={task} now={now} onOpenLink={onOpenLink} />}
       </div>}
-    {due && <button type="button" ref={dueChip} className="fc-todo-due-chip" title={`截止日期 ${due}`}
-      data-overdue={(todoDeadline(due)?.getTime() ?? Infinity) <= now && !task.done}
-      aria-label={`截止日期 ${due}`} onClick={() => openDate()}>
-      {task.done ? due : todoRemaining(due, now)}
-    </button>}
     {!draft && <button type="button" className="fc-todo-task-details" aria-label={`查看任务 ${task.id} 的关联`}
       onClick={() => onTaskDetails(task.id)}>#{task.id}</button>}
-    {popup?.kind === 'slash' && <div className="fc-todo-task-popover">
-      <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => openDate(popup.token)}>截止日期</button>
-    </div>}
-    {popup?.kind === 'date' && <form className="fc-todo-task-popover" onSubmit={event => {
-      event.preventDefault();
-      if (todoDeadline(date)) applyDate(date);
-    }} onKeyDown={event => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        setPopup(undefined);
-        (field.current ?? dueChip.current)?.focus();
-      }
-    }}>
-      <label>截止日期 <input ref={dateField} type="date" required value={date} onChange={event => setDate(event.currentTarget.value)} /></label>
-      <div className="fc-todo-date-actions">
-        {due && <button type="button" onClick={() => applyDate()}>清除</button>}
-        <button type="submit">保存</button>
-      </div>
-    </form>}
   </div>;
 }
 
 export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink, onTaskDetails }: TodoEditorProps) {
   const [tagsOpen, setTagsOpen] = useState(false);
   const [activeTags, setActiveTags] = useState<string[]>([]);
-  const [draft, setDraft] = useState<(TodoPosition & { title: string; version: number; due?: string })>();
+  const [draft, setDraft] = useState<(TodoPosition & { title: string; version: number })>();
   const [opened, setOpened] = useState({ done: false, archived: false });
   const [error, setError] = useState('');
-  const [focusTask, setFocusTask] = useState<{ id: number; edit: boolean; handle?: boolean }>();
+  const [focusTask, setFocusTask] = useState<{ id: number; edit: boolean; checkbox?: boolean }>();
   const [now, setNow] = useState(() => Date.now());
   const [dragging, setDragging] = useState<{ id: number; drop?: TodoDrop }>();
   const gesture = useRef<{
     id: number; pointer: number; startX: number; startY: number; x: number; y: number;
-    active: boolean; frame?: number; drop?: TodoDrop;
+    active: boolean; held: boolean; canceled: boolean; hold?: ReturnType<typeof setTimeout>; frame?: number; drop?: TodoDrop;
   }>(undefined);
+  const suppressedClick = useRef<{ id: number; timer: ReturnType<typeof setTimeout> }>(undefined);
   const filter = useRef<HTMLDivElement>(null);
   const host = useRef<HTMLDivElement>(null);
   const nextDraftVersion = useRef(0);
@@ -374,7 +297,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
   if (showDraft) {
     const after = showDraft.after === undefined ? -1 : allTasks.findIndex(task => task.id === showDraft.after);
     allTasks.splice(after < 0 ? allTasks.length : after + 1, 0,
-      { id: 0, title: showDraft.title, done: false, parent: showDraft.parent, status: showDraft.status, due: showDraft.due });
+      { id: 0, title: showDraft.title, done: false, parent: showDraft.parent, status: showDraft.status });
   }
   const visible = new Set<number>();
   const children = new Map<number | undefined, TodoTask[]>();
@@ -396,7 +319,10 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
     return () => { clearInterval(timer); win?.removeEventListener('focus', update); };
   }, []);
 
-  useEffect(() => () => cancelDrag(false), []);
+  useEffect(() => () => {
+    cancelDrag(false);
+    clearTimeout(suppressedClick.current?.timer);
+  }, []);
 
   useEffect(() => {
     if (!tagsOpen || !filter.current) return;
@@ -417,7 +343,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
 
   useLayoutEffect(() => {
     if (!focusTask) return;
-    const selector = focusTask.handle ? '.fc-todo-drag-handle' : '.fc-todo-title';
+    const selector = focusTask.checkbox ? '.fc-todo-task-checkbox' : '.fc-todo-title';
     const element = host.current?.querySelector<HTMLElement>(`[data-task-id="${focusTask.id}"] ${selector}`);
     if (!element) return;
     if (!focusTask.edit) element.dataset.revealing = 'true';
@@ -427,8 +353,8 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
     setFocusTask(undefined);
   }, [focusTask, tasks]);
 
-  function openDraft(position: TodoPosition, text = '', due?: string) {
-    setDraft({ ...position, title: text, due, version: ++nextDraftVersion.current });
+  function openDraft(position: TodoPosition, text = '') {
+    setDraft({ ...position, title: text, version: ++nextDraftVersion.current });
     setFocusTask({ id: 0, edit: true });
   }
 
@@ -455,6 +381,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
 
   function cancelDrag(update = true) {
     const frame = gesture.current?.frame;
+    clearTimeout(gesture.current?.hold);
     if (frame !== undefined) host.current?.ownerDocument.defaultView?.cancelAnimationFrame(frame);
     gesture.current = undefined;
     if (update) setDragging(undefined);
@@ -485,10 +412,18 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
     }
   }
 
-  function movePointer(event: ReactPointerEvent<HTMLButtonElement>) {
+  function movePointer(event: ReactPointerEvent<HTMLInputElement>) {
     const state = gesture.current;
-    if (!state || state.pointer !== event.pointerId) return;
-    if (!state.active && Math.hypot(event.clientX - state.startX, event.clientY - state.startY) < 4) return;
+    if (!state || state.pointer !== event.pointerId || state.canceled) return;
+    const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+    if (!state.held) {
+      if (distance > 8) {
+        clearTimeout(state.hold);
+        state.canceled = true;
+      }
+      return;
+    }
+    if (!state.active && distance < 4) return;
     state.active = true;
     state.x = event.clientX;
     state.y = event.clientY;
@@ -504,7 +439,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
         const target = drop.region;
         setOpened(current => ({ ...current, [target]: true }));
       }
-      setFocusTask({ id, edit: false, handle: true });
+      setFocusTask({ id, edit: false, checkbox: true });
     }).catch(issue => setError(issue instanceof Error ? issue.message : String(issue)));
   }
 
@@ -520,20 +455,34 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
             active: dragging?.id === task.id,
             start: event => {
               if (event.button !== 0 || !event.isPrimary) return;
-              event.preventDefault();
+              cancelDrag();
+              clearTimeout(suppressedClick.current?.timer);
+              suppressedClick.current = undefined;
               event.currentTarget.setPointerCapture(event.pointerId);
-              gesture.current = { id: task.id, pointer: event.pointerId, startX: event.clientX,
-                startY: event.clientY, x: event.clientX, y: event.clientY, active: false };
+              const state = { id: task.id, pointer: event.pointerId, startX: event.clientX,
+                startY: event.clientY, x: event.clientX, y: event.clientY, active: false, held: false, canceled: false,
+                hold: setTimeout(() => {
+                  if (gesture.current !== state) return;
+                  state.held = true;
+                  setDragging({ id: task.id });
+                }, 300) };
+              gesture.current = state;
             },
             move: movePointer,
             end: event => {
               const state = gesture.current;
               if (state?.pointer !== event.pointerId) return;
               const drop = state.active && dropAt(event.clientX, event.clientY, task.id);
+              if (state.held || state.canceled) {
+                suppressedClick.current = { id: task.id, timer: setTimeout(() => {
+                  suppressedClick.current = undefined;
+                }, 250) };
+              }
               cancelDrag();
               if (drop) submitDrop(task.id, drop);
             },
-            cancel: cancelDrag,
+            cancel: () => cancelDrag(),
+            ignoreClick: () => suppressedClick.current?.id === task.id,
             key: event => {
               if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
               event.preventDefault();

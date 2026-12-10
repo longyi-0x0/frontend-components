@@ -12,7 +12,7 @@ function Demo() {
     { id: 137, title: '准备产品评审 #会议', done: false },
     { id: 138, parent: 137, title: '收集各组议题，并在 [[产品评审#待确认事项|评审笔记]] 中补上相关资料 #会议', done: false },
     { id: 142, parent: 137, title: '确认评审时间 #会议', done: false },
-    { id: 139, title: '整理周报 #写作', done: false, status: 'in-progress', due: '2027-01-15' },
+    { id: 139, title: '整理周报 @27/01/15 后发给团队 #写作', done: false, status: 'in-progress' },
     { id: 140, title: '发出会议邀请 #会议 #沟通', done: true },
     { id: 143, title: '上次评审的准备事项', done: true, status: 'archived' },
   ]);
@@ -23,7 +23,7 @@ function Demo() {
         const result = [...current];
         const after = result.findIndex(task => task.id === action.after);
         result.splice(after < 0 ? result.length : after + 1, 0, {
-          id, title: action.title, done: false, parent: action.parent, status: action.status, due: action.due,
+          id, title: action.title, done: false, parent: action.parent, status: action.status,
         });
         return result;
       });
@@ -48,7 +48,6 @@ function Demo() {
         if (task.id !== action.id) return task;
         if (action.type === 'rename') return { ...task, title: action.title };
         if (action.type === 'toggle') return { ...task, done: action.done, status: action.done ? 'done' : 'pending' };
-        if (action.type === 'set-due') return { ...task, due: action.due, title: action.rename?.title ?? task.title };
         return { ...task, parent: action.parent };
       });
     });
