@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -83,7 +83,12 @@
       "default": "./dist/system-modeling.js"
     },
     "./system-modeling.css": "./dist/system-modeling.css",
-    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt"
+    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt",
+    "./todo": {
+      "types": "./dist/types/components/todo/editor.d.ts",
+      "default": "./dist/todo.js"
+    },
+    "./todo.css": "./dist/todo.css"
   },
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",

@@ -16,7 +16,8 @@ await build({
     "modora-test": "components/modora-test/panel.ts",
     "personal-ledger": "components/personal-ledger/ledger.ts",
     "plugin-manager": "components/plugin-manager/catalog.ts",
-    "system-modeling": "components/system-modeling/index.ts"
+    "system-modeling": "components/system-modeling/index.ts",
+    "todo": "components/todo/editor.tsx"
   },
   bundle: true,
   outdir: "dist",

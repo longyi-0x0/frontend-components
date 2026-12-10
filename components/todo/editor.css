@@ -1,0 +1,53 @@
+.fc-todo-editor { max-width: var(--file-line-width, 48rem); margin-inline: auto; color: var(--text-normal); }
+.fc-todo-editor p { margin-block: 0.5em; }
+.fc-todo-header { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.75rem; margin-bottom: 0.75rem; }
+.fc-todo-header h2, .fc-todo-scratch h3 { margin: 0; }
+.fc-todo-header small, .fc-todo-muted, .fc-todo-completed summary { color: var(--text-muted); }
+.fc-todo-filter { position: relative; display: flex; align-items: center; gap: 4px; margin-inline-start: auto; max-width: 100%; }
+.fc-todo-chips { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.fc-todo-chip { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding-inline-start: 8px; border-radius: 99px; background: var(--tag-background); color: var(--tag-color); }
+.fc-todo-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-todo-editor button.fc-todo-clear, .fc-todo-editor .fc-todo-chip button, .fc-todo-editor button.fc-todo-task-details, .fc-todo-editor button.fc-todo-filter-button { background: transparent; box-shadow: none; border: 0; padding: 4px; flex: none; color: var(--text-muted); }
+.fc-todo-editor .fc-todo-chip button { padding-inline-end: 8px; }
+.fc-todo-editor button.fc-todo-clear { color: var(--text-error); font-size: 1.25rem; }
+.fc-todo-editor button.fc-todo-filter-button { display: grid; place-items: center; width: 32px; height: 32px; }
+.fc-todo-filter-button::before {
+  content: ''; width: 16px; height: 16px;
+  background: linear-gradient(currentColor, currentColor) center 4px / 15px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center 8px / 10px 2px no-repeat,
+    linear-gradient(currentColor, currentColor) center 12px / 5px 2px no-repeat;
+}
+.fc-todo-filter-button[aria-expanded='true'], .fc-todo-editor button:hover { background: var(--background-modifier-hover); }
+.fc-todo-filter-menu { position: absolute; z-index: 2; inset-inline-end: 0; inset-block-start: 100%; min-width: 140px; max-width: 220px; width: max-content; padding: 8px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 6px; box-shadow: var(--shadow-s); }
+.fc-todo-filter-menu label { display: flex; align-items: center; gap: 6px; padding: 5px 3px; overflow-wrap: anywhere; }
+.fc-todo-task { display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 0 3px; border-radius: 4px; }
+.fc-todo-task input[type='checkbox'] { margin: 8px 0 0; flex: none; }
+.fc-todo-task .fc-todo-title { padding-block: 4px; flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.fc-todo-task[data-done='true'] .fc-todo-title { color: var(--text-muted); text-decoration: line-through; }
+.fc-todo-tag { color: var(--tag-color, var(--text-accent)); }
+.fc-todo-edit { flex: 1; display: grid; min-width: 0; }
+.fc-todo-edit span, .fc-todo-editor .fc-todo-edit textarea {
+  grid-area: 1 / 1; min-width: 0; padding: 4px 0; border: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; font: inherit;
+}
+.fc-todo-edit span { visibility: hidden; }
+.fc-todo-editor .fc-todo-edit textarea { width: 100%; color: inherit; background: transparent; resize: none; overflow: hidden; box-shadow: none; }
+.fc-todo-task:focus-within { background: var(--background-modifier-hover); }
+.fc-todo-completed, .fc-todo-scratch { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--background-modifier-border); }
+.fc-todo-completed summary { cursor: pointer; margin-bottom: 2px; }
+.fc-todo-error { color: var(--text-error); }
+.fc-todo-scratch h3 { font-size: var(--font-ui-medium); margin-bottom: 0.35rem; }
+.fc-todo-scratch-body { position: relative; }
+.fc-todo-scratch-preview { cursor: text; overflow-wrap: anywhere; }
+.fc-todo-scratch-preview:empty::before { content: '写点笔记，或者用 - [ ] 记录待整理的任务'; color: var(--text-muted); }
+.fc-todo-editor .fc-todo-scratch textarea { display: block; width: 100%; min-height: 7rem; resize: vertical; font: inherit; }
+.fc-todo-scratch-body:not([data-editing]) textarea { position: absolute; inset: 0; width: 1px; height: 1px; min-height: 0; padding: 0; opacity: 0; pointer-events: none; }
+.fc-todo-scratch .fc-todo-draft-task { position: relative; }
+.fc-todo-scratch .fc-todo-draft-action { position: absolute; inset-inline-end: 0; inset-block-start: 0; opacity: 0; pointer-events: none; white-space: nowrap; z-index: 1; }
+.fc-todo-draft-task:hover > .fc-todo-draft-action, .fc-todo-draft-task:focus-within > .fc-todo-draft-action { opacity: 1; pointer-events: auto; }
+.fc-todo-draft-added { color: var(--text-muted); padding-inline-start: 0.6em; font-size: var(--font-ui-smaller); }
+@media (pointer: coarse) {
+  .fc-todo-task, .fc-todo-filter button, .fc-todo-filter-menu label { min-height: 44px; }
+  .fc-todo-editor .fc-todo-edit textarea, .fc-todo-edit span, .fc-todo-scratch textarea { font-size: 16px; }
+  .fc-todo-scratch .fc-todo-draft-action { position: static; opacity: 1; pointer-events: auto; min-height: 44px; }
+}
