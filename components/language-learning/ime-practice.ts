@@ -1,5 +1,5 @@
 import "./ime-practice.css";
-import { createDeckProgressRing, deckProgressLabel, type DeckProgress } from "./progress";
+import { createDeckProgressRing, deckProgressLabels, type DeckProgress } from "./progress";
 
 export { createDeckProgressRing, type DeckProgress } from "./progress";
 
@@ -37,7 +37,18 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   progress.className = "language-learning-progress";
   const progressRing = createDeckProgressRing(doc);
   progressRing.element.setAttribute("aria-hidden", "true");
-  const progressText = doc.createElement("span");
+  const progressText = doc.createElement("div");
+  const progressMetrics = doc.createElement("div");
+  progressMetrics.className = "language-learning-progress-metrics";
+  const progressLabels = ["coverage", "memory", "today"].map(kind => {
+    const label = doc.createElement("span");
+    label.className = `is-${kind}`;
+    progressMetrics.append(label);
+    return label;
+  });
+  const reviewCounts = doc.createElement("div");
+  reviewCounts.className = "language-learning-review-counts";
+  progressText.append(progressMetrics, reviewCounts);
   progress.append(progressRing.element, progressText);
 
   const question = doc.createElement("div");
@@ -135,7 +146,11 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
       progress.hidden = !state.progress;
       if (state.progress) {
         progressRing.render(state.progress);
-        progressText.textContent = deckProgressLabel(state.progress);
+        const labels = deckProgressLabels(state.progress);
+        for (const [index, label] of progressLabels.entries()) label.textContent = labels[index];
+        const { dailyTotal, dailyCompleted, needsPractice } = state.progress;
+        progressLabels[2].classList.toggle("is-inactive", dailyTotal === 0);
+        reviewCounts.textContent = `今日待复习 ${dailyTotal - dailyCompleted} 题 · 需补练 ${needsPractice} 题`;
       }
       question.hidden = state.kind !== "question";
       message.hidden = state.kind !== "message";

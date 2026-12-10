@@ -23,7 +23,7 @@ function ImePractice(props: Props) {
 
 const question = {
   kind: "question", turn: 2, text: "学校", language: "ja", busy: false, feedback: "", canSkip: true,
-  progress: { practiced: 30, total: 281 },
+  progress: { practiced: 40, stable: 12, total: 281, dailyCompleted: 8, dailyTotal: 12, needsPractice: 6 },
   previous: [{ text: "山", language: "ja" }, { text: "川", language: "ja" }],
   upcoming: [{ text: "猫", language: "ja" }, { text: "図書館", language: "ja" }],
 } as const;
@@ -40,7 +40,10 @@ export const Practice: Story = {
   name: "输入法提交",
   play: async ({ canvas, canvasElement, args }) => {
     const input = canvas.getByRole("textbox");
-    await expect(canvas.getByText("已练 30 / 281 题")).toBeVisible();
+    await expect(canvas.getByText("已练 40 / 281 题")).toBeVisible();
+    await expect(canvas.getByText("稳定记忆 12 / 281 题")).toBeVisible();
+    await expect(canvas.getByText("今日复习 8 / 12 题")).toBeVisible();
+    await expect(canvas.getByText("今日待复习 4 题 · 需补练 6 题")).toBeVisible();
     const strip = canvasElement.querySelector(".language-learning-strip")!;
     await expect([...strip.children].map(slot => slot.textContent)).toEqual(["山", "川", "学校", "猫", "図書館"]);
     const stripBounds = strip.getBoundingClientRect();
@@ -118,5 +121,6 @@ export const HintUnavailable: Story = {
 
 export const Done: Story = {
   name: "待练词完成",
-  args: { state: { kind: "message", text: "待练词已全部完成。", progress: { practiced: 281, total: 281 } } },
+  args: { state: { kind: "message", text: "待练词已全部完成。",
+    progress: { practiced: 281, stable: 281, total: 281, dailyCompleted: 0, dailyTotal: 0, needsPractice: 0 } } },
 };
