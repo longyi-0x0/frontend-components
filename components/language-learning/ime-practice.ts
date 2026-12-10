@@ -1,8 +1,11 @@
 import "./ime-practice.css";
+import { createDeckProgressRing, deckProgressLabel, type DeckProgress } from "./progress";
+
+export { createDeckProgressRing, type DeckProgress } from "./progress";
 
 type PracticeWord = { text: string; language: string };
 
-export type ImePracticeState =
+export type ImePracticeState = (
   | PracticeWord & {
     kind: "question";
     turn: number;
@@ -14,10 +17,11 @@ export type ImePracticeState =
     feedback: string;
     hint?: { text: string; loading?: boolean };
   }
-  | { kind: "message"; text: string; error?: boolean };
+  | { kind: "message"; text: string; error?: boolean }
+) & { progress?: DeckProgress };
 
 type ImePracticeActions = {
-  onSubmit: (value: string) => void;
+  onSubmit: (value: string, correctedBeforeSubmit: boolean) => void;
   onHint: () => void;
   onSkip: () => void;
 };
@@ -28,6 +32,13 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   panel.className = "language-learning-practice";
   panel.setAttribute("aria-label", "看词打读音");
   root.append(panel);
+
+  const progress = doc.createElement("div");
+  progress.className = "language-learning-progress";
+  const progressRing = createDeckProgressRing(doc);
+  progressRing.element.setAttribute("aria-hidden", "true");
+  const progressText = doc.createElement("span");
+  progress.append(progressRing.element, progressText);
 
   const question = doc.createElement("div");
   question.className = "language-learning-question";
@@ -71,19 +82,44 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   help.setAttribute("aria-live", "polite");
   question.append(strip, input, note, controls, feedback, help);
   const message = doc.createElement("p");
-  panel.append(question, message);
+  panel.append(progress, question, message);
 
   let composing = false;
+  let committedValue = "";
+  let correctedBeforeSubmit = false;
   let turn: number | undefined;
   let wordSeparators = 0;
+  const trackCommittedEdit = () => {
+    const value = input.value;
+    if (!value.startsWith(committedValue)) correctedBeforeSubmit = true;
+    committedValue = value;
+  };
   const submitInput = () => {
-    if (input.value.trim() && !composing && !submit.disabled) actions.onSubmit(input.value);
+    if (!input.value.trim() || composing || submit.disabled) return;
+    trackCommittedEdit();
+    actions.onSubmit(input.value, correctedBeforeSubmit);
   };
   input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", () => { composing = false; });
+  input.addEventListener("compositionend", event => {
+    composing = false;
+    if (event.data !== "") trackCommittedEdit();
+  });
+  input.addEventListener("input", event => {
+    if (!composing && !(event as InputEvent).isComposing) trackCommittedEdit();
+  });
+  input.addEventListener("beforeinput", event => {
+    const { inputType, isComposing } = event as InputEvent;
+    if ((composing || isComposing) && (inputType === "deleteContentBackward" || inputType === "deleteContentForward")) {
+      correctedBeforeSubmit = true;
+    }
+  });
   input.addEventListener("keydown", event => {
+    if (composing || event.isComposing || event.keyCode === 229) {
+      if (["Backspace", "Delete"].includes(event.code || event.key)) correctedBeforeSubmit = true;
+      return;
+    }
     const space = event.key === " ";
-    if ((!space && event.key !== "Enter") || composing || event.isComposing || event.keyCode === 229 ||
+    if ((!space && event.key !== "Enter") ||
       event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     if (space && (event.shiftKey || input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length ||
       (input.value.trim().match(/\s+/gu)?.length ?? 0) < wordSeparators)) return;
@@ -96,6 +132,11 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
 
   return {
     render(state: ImePracticeState) {
+      progress.hidden = !state.progress;
+      if (state.progress) {
+        progressRing.render(state.progress);
+        progressText.textContent = deckProgressLabel(state.progress);
+      }
       question.hidden = state.kind !== "question";
       message.hidden = state.kind !== "message";
       if (state.kind === "message") {
@@ -125,6 +166,8 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
       if (turn !== state.turn) {
         turn = state.turn;
         composing = false;
+        committedValue = "";
+        correctedBeforeSubmit = false;
         input.value = "";
         input.focus();
       }

@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.6.0",
+  "version": "1.6.2",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {

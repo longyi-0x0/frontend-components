@@ -21,6 +21,41 @@
   display: none;
 }
 
+.language-learning-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  inline-size: min(100%, 37rem);
+  box-sizing: border-box;
+  margin-block-end: 0.65rem;
+  color: var(--text-muted, #596170);
+  font-size: var(--font-ui-small, 0.85rem);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.language-learning-progress-ring {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: var(--icon-s, 16px);
+  block-size: var(--icon-s, 16px);
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--interactive-accent, #6659c2) var(--language-learning-progress, 0turn),
+    var(--background-modifier-border, #dcdfe4) 0
+  );
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2.5px), black calc(100% - 1.5px));
+}
+
+.nav-file-title > .language-learning-tree-progress {
+  align-self: center;
+  margin-inline-end: var(--size-2-3, 6px);
+}
+
+.nav-file-title:has(> .language-learning-tree-progress) > .nav-file-icon {
+  display: none;
+}
+
 .language-learning-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.65fr) repeat(2, minmax(0, 1fr));
