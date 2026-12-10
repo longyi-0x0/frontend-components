@@ -76,6 +76,39 @@ export const Phrase: Story = {
   },
 };
 
+export const EmptySubmissions: Story = {
+  name: "空白回车提交",
+  args: { state: { ...question, busy: true } },
+  play: async ({ canvas, args }) => {
+    const input = canvas.getByRole("textbox");
+    await fireEvent.keyDown(input, { key: " " });
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+    for (let press = 0; press < 3; press += 1) await fireEvent.keyDown(input, { key: "Enter" });
+    await expect(args.onSubmit).toHaveBeenCalledTimes(3);
+    await expect(args.onSubmit).toHaveBeenLastCalledWith("", false);
+  },
+};
+
+export const FullwidthSpace: Story = {
+  name: "日语全角空格提交",
+  play: async ({ canvas, args }) => {
+    const input = canvas.getByRole("textbox");
+    const space = "\u3000";
+    await fireEvent.compositionStart(input);
+    await fireEvent.input(input, { target: { value: "がっこう" }, isComposing: true });
+    await fireEvent.keyDown(input, { key: space, code: "Space", isComposing: true });
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+    await fireEvent.input(input, { target: { value: "学校" } });
+    await fireEvent.compositionEnd(input, { data: "学校" });
+    await fireEvent.keyDown(input, { key: space, code: "Space" });
+    await expect(args.onSubmit).toHaveBeenNthCalledWith(1, "学校", false);
+    await fireEvent.input(input, { target: { value: "学校" + space }, data: space, inputType: "insertText" });
+    await expect(args.onSubmit).toHaveBeenNthCalledWith(2, "学校", false);
+    await fireEvent.input(input, { target: { value: "学校 " }, data: " ", inputType: "insertText" });
+    await expect(args.onSubmit).toHaveBeenNthCalledWith(3, "学校", false);
+  },
+};
+
 export const CorrectBeforeSubmit: Story = {
   name: "提交前删掉重打",
   play: async ({ canvas, args }) => {
@@ -106,17 +139,27 @@ export const CorrectDuringComposition: Story = {
 
 export const Hint: Story = {
   name: "第三次答错后的提示",
-  args: { state: { ...question, feedback: "再试一次（答错 3 次）。", hint: { text: "输入 gakkou，转换后选择「学校」。" } } },
+  args: { state: { ...question, feedback: "再试一次（答错 3 次）。", hint: { sections: [
+    { label: "罗马音", text: "gakkou" },
+    { label: "按键", text: "键入 gakkou，按空格转换后选择「学校」。" },
+    { label: "解释", text: "「っ」是促音，键入双写的 k。" },
+  ] } } },
+  play: async ({ canvas }) => {
+    for (const label of ["罗马音", "按键", "解释"]) await expect(canvas.getByText(label, { exact: true })).toBeVisible();
+  },
 };
 
 export const HintLoading: Story = {
   name: "正在获取提示",
-  args: { state: { ...question, hint: { text: "正在获取输入提示…", loading: true } } },
+  args: { state: { ...question, hint: { message: "正在获取输入提示…", loading: true } } },
 };
 
 export const HintUnavailable: Story = {
   name: "AI 不可用",
-  args: { state: { ...question, hint: { text: "题库读音：がっこう（gakkou）。AI 提示暂不可用。" } } },
+  args: { state: { ...question, hint: {
+    message: "AI 提示暂不可用。",
+    sections: [{ label: "题库读音", text: "がっこう（gakkou）" }],
+  } } },
 };
 
 export const Done: Story = {

@@ -4,6 +4,11 @@ import { createDeckProgressRing, deckProgressLabels, type DeckProgress } from ".
 export { createDeckProgressRing, type DeckProgress } from "./progress";
 
 type PracticeWord = { text: string; language: string };
+export type ImeHint = {
+  message?: string;
+  sections?: readonly { label: string; text: string }[];
+  loading?: boolean;
+};
 
 export type ImePracticeState = (
   | PracticeWord & {
@@ -15,7 +20,7 @@ export type ImePracticeState = (
     note?: string;
     busy: boolean;
     feedback: string;
-    hint?: { text: string; loading?: boolean };
+    hint?: ImeHint;
   }
   | { kind: "message"; text: string; error?: boolean }
 ) & { progress?: DeckProgress };
@@ -25,6 +30,8 @@ type ImePracticeActions = {
   onHint: () => void;
   onSkip: () => void;
 };
+
+const ideographicSpace = "\u3000";
 
 export function mountImePractice(root: HTMLElement, actions: ImePracticeActions) {
   const doc = root.ownerDocument;
@@ -88,9 +95,12 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   submit.className = "mod-cta";
   const feedback = doc.createElement("p");
   feedback.setAttribute("role", "status");
-  const help = doc.createElement("p");
+  const help = doc.createElement("div");
   help.className = "language-learning-hint";
   help.setAttribute("aria-live", "polite");
+  const helpMessage = doc.createElement("p");
+  const helpSections = doc.createElement("dl");
+  help.append(helpMessage, helpSections);
   question.append(strip, input, note, controls, feedback, help);
   const message = doc.createElement("p");
   panel.append(progress, question, message);
@@ -100,23 +110,39 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   let correctedBeforeSubmit = false;
   let turn: number | undefined;
   let wordSeparators = 0;
+  let literalSpace = false;
+  let renderedHint: ImeHint | undefined;
   const trackCommittedEdit = () => {
     const value = input.value;
     if (!value.startsWith(committedValue)) correctedBeforeSubmit = true;
     committedValue = value;
   };
-  const submitInput = () => {
-    if (!input.value.trim() || composing || submit.disabled) return;
+  const submitInput = (allowEmpty: boolean) => {
+    const empty = !input.value.trim();
+    if (turn === undefined || composing || (empty ? !allowEmpty : submit.disabled)) return;
     trackCommittedEdit();
     actions.onSubmit(input.value, correctedBeforeSubmit);
+  };
+  const atEnd = () => input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  const mayFinishWithSpace = (value: string) => (value.trim().match(/\s+/gu)?.length ?? 0) >= wordSeparators;
+  const submitCommittedSpace = (data: string | null) => {
+    if ((data !== " " && data !== ideographicSpace) || literalSpace || submit.disabled || !atEnd() || !input.value.endsWith(data)) return false;
+    const value = input.value.slice(0, -1);
+    if (!value.trim() || !mayFinishWithSpace(value)) return false;
+    input.value = value;
+    submitInput(false);
+    return true;
   };
   input.addEventListener("compositionstart", () => { composing = true; });
   input.addEventListener("compositionend", event => {
     composing = false;
-    if (event.data !== "") trackCommittedEdit();
+    if (!submitCommittedSpace(event.data) && event.data !== "") trackCommittedEdit();
   });
   input.addEventListener("input", event => {
-    if (!composing && !(event as InputEvent).isComposing) trackCommittedEdit();
+    const { data, inputType, isComposing } = event as InputEvent;
+    if (composing || isComposing) return;
+    if (inputType !== "insertText" || !submitCommittedSpace(data)) trackCommittedEdit();
+    literalSpace = false;
   });
   input.addEventListener("beforeinput", event => {
     const { inputType, isComposing } = event as InputEvent;
@@ -125,19 +151,19 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
     }
   });
   input.addEventListener("keydown", event => {
+    const space = event.key === " " || event.key === ideographicSpace || event.key === "Spacebar" || event.code === "Space";
+    if (space) literalSpace = event.shiftKey;
     if (composing || event.isComposing || event.keyCode === 229) {
       if (["Backspace", "Delete"].includes(event.code || event.key)) correctedBeforeSubmit = true;
       return;
     }
-    const space = event.key === " ";
     if ((!space && event.key !== "Enter") ||
       event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (space && (event.shiftKey || input.selectionStart !== input.value.length || input.selectionEnd !== input.value.length ||
-      (input.value.trim().match(/\s+/gu)?.length ?? 0) < wordSeparators)) return;
+    if (space && (literalSpace || !atEnd() || !mayFinishWithSpace(input.value))) return;
     event.preventDefault();
-    if (!event.repeat) submitInput();
+    if (!event.repeat) submitInput(!space);
   });
-  submit.onclick = submitInput;
+  submit.onclick = () => submitInput(true);
   hint.onclick = actions.onHint;
   skip.onclick = actions.onSkip;
 
@@ -176,13 +202,27 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
       hint.disabled = state.busy || Boolean(state.hint);
       feedback.textContent = state.feedback;
       help.hidden = !state.hint;
-      help.textContent = state.hint?.text ?? "";
-      help.setAttribute("aria-busy", String(Boolean(state.hint?.loading)));
+      if (renderedHint !== state.hint) {
+        renderedHint = state.hint;
+        helpMessage.hidden = !renderedHint?.message;
+        helpMessage.textContent = renderedHint?.message ?? "";
+        helpSections.replaceChildren();
+        for (const { label, text } of renderedHint?.sections ?? []) {
+          const term = doc.createElement("dt");
+          term.textContent = label;
+          const description = doc.createElement("dd");
+          description.textContent = text;
+          helpSections.append(term, description);
+        }
+        helpSections.hidden = !renderedHint?.sections?.length;
+        help.setAttribute("aria-busy", String(Boolean(renderedHint?.loading)));
+      }
       if (turn !== state.turn) {
         turn = state.turn;
         composing = false;
         committedValue = "";
         correctedBeforeSubmit = false;
+        literalSpace = false;
         input.value = "";
         input.focus();
       }

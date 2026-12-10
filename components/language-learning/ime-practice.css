@@ -181,3 +181,25 @@
   text-align: start;
   white-space: pre-wrap;
 }
+
+.language-learning-hint dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.4rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.language-learning-hint p:not([hidden]) + dl:not([hidden]) {
+  margin-block-start: 0.5rem;
+}
+
+.language-learning-hint dt {
+  color: var(--text-muted, #596170);
+  font-weight: 600;
+}
+
+.language-learning-hint dd {
+  margin: 0;
+}
