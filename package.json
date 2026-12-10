@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -83,7 +83,12 @@
       "default": "./dist/system-modeling.js"
     },
     "./system-modeling.css": "./dist/system-modeling.css",
-    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt"
+    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt",
+    "./language-learning": {
+      "types": "./dist/types/components/language-learning/ime-practice.d.ts",
+      "default": "./dist/language-learning.js"
+    },
+    "./language-learning.css": "./dist/language-learning.css"
   },
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",

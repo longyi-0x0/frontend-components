@@ -1,0 +1,59 @@
+.language-learning-practice {
+  box-sizing: border-box;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-block-size: min(62vh, 30rem);
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--text-normal, #202124);
+}
+
+.language-learning-question {
+  display: grid;
+  justify-items: stretch;
+  gap: 0.75rem;
+  inline-size: min(100%, 30rem);
+  min-inline-size: 0;
+}
+
+.language-learning-practice [hidden] {
+  display: none;
+}
+
+.language-learning-word {
+  padding: 0.65rem 1rem;
+  border-radius: var(--radius-m, 0.5rem);
+  background: var(--background-secondary, #f1f3f5);
+  font-size: clamp(1.4rem, 4vw, 2.5rem);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.language-learning-question input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+.language-learning-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.language-learning-practice p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.language-learning-hint {
+  padding: 0.75rem;
+  border-inline-start: 2px solid var(--interactive-accent, #6659c2);
+  background: var(--background-secondary, #f1f3f5);
+  text-align: start;
+  white-space: pre-wrap;
+}

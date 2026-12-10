@@ -16,6 +16,7 @@ await build({
     "modora-test": "components/modora-test/panel.ts",
     "personal-ledger": "components/personal-ledger/ledger.ts",
     "plugin-manager": "components/plugin-manager/catalog.ts",
+    "language-learning": "components/language-learning/ime-practice.ts",
     "system-modeling": "components/system-modeling/index.ts"
   },
   bundle: true,
