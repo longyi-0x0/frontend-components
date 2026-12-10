@@ -3,8 +3,33 @@ import "./snapshot-chart.css";
 export type LedgerSnapshotPoint = {
   id: string;
   observedAt: number;
-  netAssetsCents: number;
+  netAssetsCents: number | null;
+  kind?: "snapshot" | "flow" | "estimate";
+  delta?: number;
 };
+
+type ChartOptions = {
+  title?: string;
+  format?: (value: number) => string;
+  trend?: boolean;
+};
+
+type DrawablePoint = LedgerSnapshotPoint & { netAssetsCents: number };
+
+function hasValue(point: LedgerSnapshotPoint): point is DrawablePoint {
+  return point.netAssetsCents !== null;
+}
+
+function lastPointAt(points: readonly LedgerSnapshotPoint[], time: number): number {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (points[middle].observedAt <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
+}
 
 const ranges = [
   { months: 1, label: "1M", description: "近 1 个月" },
@@ -29,7 +54,7 @@ function monthsBefore(time: number, months: number): number {
   return date.getTime();
 }
 
-function balanceAxis(points: readonly LedgerSnapshotPoint[]) {
+function balanceAxis(points: readonly DrawablePoint[]) {
   let low = points[0].netAssetsCents;
   let high = low;
   for (const { netAssetsCents } of points) {
@@ -44,17 +69,17 @@ function balanceAxis(points: readonly LedgerSnapshotPoint[]) {
 }
 
 export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonly LedgerSnapshotPoint[],
-  now = Date.now()): void {
+  now = Date.now(), options: ChartOptions = {}): void {
   const document = parent.ownerDocument;
   const chart = document.createElement("section");
   chart.className = "personal-ledger-snapshot-chart";
-  chart.setAttribute("aria-label", "净资产走势");
+  chart.setAttribute("aria-label", options.title ?? "净资产走势");
   parent.append(chart);
 
   const header = document.createElement("div");
   header.className = "personal-ledger-snapshot-chart-header";
   const title = document.createElement("h3");
-  title.textContent = "净资产走势";
+  title.textContent = options.title ?? "净资产走势";
   const controls = document.createElement("div");
   controls.className = "personal-ledger-snapshot-chart-ranges";
   controls.setAttribute("role", "group");
@@ -64,6 +89,7 @@ export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonl
   chart.append(header, body);
 
   const ordered = [...snapshots].sort((a, b) => a.observedAt - b.observedAt);
+  const estimates = ordered.filter(point => point.kind === "estimate");
   const through = Math.max(now, ordered.at(-1)?.observedAt ?? now);
   const buttons = ranges.map(({ months, label, description }) => {
     const button = document.createElement("button");
@@ -79,11 +105,17 @@ export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonl
     buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(ranges[index].months === months)));
     body.replaceChildren();
     const from = monthsBefore(through, months);
-    const points = ordered.filter(point => point.observedAt >= from);
+    const visibleEstimates = estimates.filter(point => point.observedAt >= from);
+    const boundary = lastPointAt(estimates, from);
+    if (options.trend && estimates[boundary]?.observedAt !== from) visibleEstimates.unshift({
+      id: "range-start", observedAt: from, kind: "estimate", netAssetsCents: valueAt(from),
+    });
+    const markers = ordered.filter(point => point.observedAt >= from && point.kind !== "estimate");
+    const points = [...visibleEstimates, ...markers].filter(hasValue);
     if (!points.length) {
       const empty = document.createElement("p");
       empty.className = "personal-ledger-snapshot-chart-empty";
-      empty.textContent = "这段时间没有盘点快照。";
+      empty.textContent = options.trend ? "这段时间缺少余额基准。" : "这段时间没有盘点快照。";
       body.append(empty);
       return;
     }
@@ -108,7 +140,8 @@ export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonl
       const position = 25 * tick + "%";
       const label = document.createElement("span");
       label.style.top = position;
-      label.textContent = axisAmount.format((lowerBound + (4 - tick) * step) / 100);
+      const tickValue = lowerBound + (4 - tick) * step;
+      label.textContent = options.format ? options.format(tickValue) : axisAmount.format(tickValue / 100);
       values.append(label);
       const line = document.createElement("span");
       line.className = "personal-ledger-snapshot-chart-gridline";
@@ -126,28 +159,62 @@ export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonl
       x: (point.observedAt - from) / (through - from) * 100,
       y: (1 - (point.netAssetsCents - lowerBound) / (4 * step)) * 100,
     }));
-    if (positions.length > 1) {
+    const paths: string[] = [];
+    let path = "";
+    const xAt = (time: number) => (time - from) / (through - from) * 100;
+    const yAt = (value: number) => (1 - (value - lowerBound) / (4 * step)) * 100;
+    for (const point of options.trend ? visibleEstimates : points) {
+      if (!hasValue(point)) {
+        if (path) paths.push(path);
+        path = "";
+      } else {
+        path += (path ? " L " : "M ") + xAt(point.observedAt) + " " + yAt(point.netAssetsCents);
+      }
+    }
+    if (path) paths.push(path);
+    if (paths.length) {
       const svgNamespace = "http://www.w3.org/2000/svg";
       const trace = document.createElementNS(svgNamespace, "svg");
       trace.classList.add("personal-ledger-snapshot-chart-trace");
       trace.setAttribute("aria-hidden", "true");
       trace.setAttribute("viewBox", "0 0 100 100");
       trace.setAttribute("preserveAspectRatio", "none");
-      const line = document.createElementNS(svgNamespace, "polyline");
-      line.setAttribute("points", positions.map(({ x, y }) => x + "," + y).join(" "));
+      const line = document.createElementNS(svgNamespace, "path");
+      line.setAttribute("d", paths.join(" "));
       line.setAttribute("vector-effect", "non-scaling-stroke");
       trace.append(line);
       plot.append(trace);
     }
 
     let selected: HTMLButtonElement | undefined;
+    const format = options.format ?? ((value: number) => snapshotAmount.format(value / 100));
+    if (options.trend && visibleEstimates.length) {
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = String(from);
+      slider.max = String(through);
+      slider.value = String(through);
+      slider.setAttribute("aria-label", "查询时间");
+      const update = () => {
+        selected?.setAttribute("aria-pressed", "false");
+        const time = Number(slider.value);
+        const value = valueAt(time);
+        detail.textContent = snapshotDate.format(time) + " · " + (value === null ? "缺少余额基准" : format(value));
+      };
+      slider.addEventListener("input", update);
+      body.append(slider);
+      update();
+    }
     for (const { point, x, y } of positions) {
+      if (point.kind === "estimate") continue;
       const marker = document.createElement("button");
       marker.type = "button";
       marker.className = "personal-ledger-snapshot-chart-point";
       marker.style.left = x + "%";
       marker.style.top = y + "%";
-      const label = snapshotDate.format(point.observedAt) + " · " + snapshotAmount.format(point.netAssetsCents / 100);
+      if (point.kind === "flow") marker.classList.add("personal-ledger-flow-point");
+      const label = snapshotDate.format(point.observedAt) + " · " + format(point.netAssetsCents) +
+        (point.kind === "snapshot" ? " · 实测" : point.kind === "flow" ? " · 流水 " + format(point.delta ?? 0) : "");
       marker.setAttribute("aria-label", label);
       marker.setAttribute("aria-pressed", "false");
       const select = () => {
@@ -158,8 +225,18 @@ export function mountLedgerSnapshotChart(parent: HTMLElement, snapshots: readonl
       };
       marker.onclick = select;
       plot.append(marker);
-      if (point === points.at(-1)) select();
+      if (!options.trend && point === points.at(-1)) select();
     }
+  }
+
+  function valueAt(time: number): number | null {
+    const index = lastPointAt(estimates, time);
+    const opening = estimates[index];
+    const closing = estimates[index + 1];
+    if (opening?.netAssetsCents == null) return null;
+    if (opening.observedAt === time || closing?.netAssetsCents == null) return opening.netAssetsCents;
+    return opening.netAssetsCents + (closing.netAssetsCents - opening.netAssetsCents) *
+      (time - opening.observedAt) / (closing.observedAt - opening.observedAt);
   }
 
   render(1);

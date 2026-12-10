@@ -164,6 +164,13 @@
   pointer-events: none;
 }
 
+.personal-ledger-flow-point::before {
+  border-radius: 1px;
+  width: 6px;
+  height: 6px;
+  rotate: 45deg;
+}
+
 .personal-ledger-snapshot-chart-point[aria-pressed="true"]::before,
 .personal-ledger-snapshot-chart-point:hover::before,
 .personal-ledger-snapshot-chart-point:focus-visible::before {
