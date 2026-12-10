@@ -225,9 +225,9 @@ function TaskRow({ task, region, depth, previous, parent, now, drag, onAction, o
       ignoreBlur.current = false;
     }}
     style={{ marginInlineStart: `min(${depth * 18}px, 32%)` }}>
-    <span className="fc-todo-check" data-held={drag.active || undefined}>
+    <span className="fc-todo-check">
       <input className="fc-todo-task-checkbox" type="checkbox" checked={task.done} disabled={draft || busy}
-        aria-label={`完成 ${task.title}`} title={draft ? undefined : '点击完成，长按拖动任务'}
+        aria-label={`完成 ${task.title}`} title={draft ? undefined : '点击完成，拖动调整顺序'}
         aria-keyshortcuts="ArrowUp ArrowDown Alt+ArrowUp Alt+ArrowDown"
         onPointerDown={drag.start} onPointerMove={drag.move} onPointerUp={drag.end}
         onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel} onKeyDown={drag.key}
@@ -282,7 +282,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
   const [dragging, setDragging] = useState<{ id: number; drop?: TodoDrop }>();
   const gesture = useRef<{
     id: number; pointer: number; startX: number; startY: number; x: number; y: number;
-    active: boolean; held: boolean; canceled: boolean; hold?: ReturnType<typeof setTimeout>; frame?: number; drop?: TodoDrop;
+    active: boolean; frame?: number; drop?: TodoDrop;
   }>(undefined);
   const suppressedClick = useRef<{ id: number; timer: ReturnType<typeof setTimeout> }>(undefined);
   const filter = useRef<HTMLDivElement>(null);
@@ -381,7 +381,6 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
 
   function cancelDrag(update = true) {
     const frame = gesture.current?.frame;
-    clearTimeout(gesture.current?.hold);
     if (frame !== undefined) host.current?.ownerDocument.defaultView?.cancelAnimationFrame(frame);
     gesture.current = undefined;
     if (update) setDragging(undefined);
@@ -414,15 +413,8 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
 
   function movePointer(event: ReactPointerEvent<HTMLInputElement>) {
     const state = gesture.current;
-    if (!state || state.pointer !== event.pointerId || state.canceled) return;
+    if (!state || state.pointer !== event.pointerId) return;
     const distance = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
-    if (!state.held) {
-      if (distance > 8) {
-        clearTimeout(state.hold);
-        state.canceled = true;
-      }
-      return;
-    }
     if (!state.active && distance < 4) return;
     state.active = true;
     state.x = event.clientX;
@@ -460,12 +452,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
               suppressedClick.current = undefined;
               event.currentTarget.setPointerCapture(event.pointerId);
               const state = { id: task.id, pointer: event.pointerId, startX: event.clientX,
-                startY: event.clientY, x: event.clientX, y: event.clientY, active: false, held: false, canceled: false,
-                hold: setTimeout(() => {
-                  if (gesture.current !== state) return;
-                  state.held = true;
-                  setDragging({ id: task.id });
-                }, 300) };
+                startY: event.clientY, x: event.clientX, y: event.clientY, active: false };
               gesture.current = state;
             },
             move: movePointer,
@@ -473,7 +460,7 @@ export function TodoEditor({ title, tasks, reveal, scratch, onAction, onOpenLink
               const state = gesture.current;
               if (state?.pointer !== event.pointerId) return;
               const drop = state.active && dropAt(event.clientX, event.clientY, task.id);
-              if (state.held || state.canceled) {
+              if (state.active) {
                 suppressedClick.current = { id: task.id, timer: setTimeout(() => {
                   suppressedClick.current = undefined;
                 }, 250) };

@@ -23,8 +23,6 @@
 .fc-todo-task { position: relative; display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 0 3px; border-radius: 4px; }
 .fc-todo-check { position: relative; display: flex; flex: none; margin-block-start: 8px; }
 .fc-todo-task input.fc-todo-task-checkbox { margin: 0; touch-action: none; }
-.fc-todo-check[data-held] input.fc-todo-task-checkbox { opacity: 0; cursor: grabbing; }
-.fc-todo-check[data-held]::after { content: ''; position: absolute; inset: 0; width: 10px; height: 12px; margin: auto; color: var(--text-muted); background-image: radial-gradient(circle, currentColor 1px, transparent 1.5px); background-size: 5px 4px; pointer-events: none; }
 .fc-todo-task[data-dragging] { opacity: 0.55; }
 .fc-todo-row { position: relative; }
 .fc-todo-row[data-drop-marker]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--interactive-accent, var(--text-accent, #8061c9)); pointer-events: none; }
