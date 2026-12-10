@@ -1,5 +1,8 @@
 import "./ledger.css";
 
+export { mountLedgerSnapshotChart } from "./snapshot-chart";
+export type { LedgerSnapshotPoint } from "./snapshot-chart";
+
 type TableCell = string | number | null | undefined | ((cell: HTMLTableCellElement) => void);
 type LedgerTag = { name: string; tone: string; icon?: string | null };
 type NavigationItem = { id: string; label: string; icon: string };
