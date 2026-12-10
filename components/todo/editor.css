@@ -20,8 +20,27 @@
 .fc-todo-filter-button[aria-expanded='true'], .fc-todo-editor button:hover { background: var(--background-modifier-hover); }
 .fc-todo-filter-menu { position: absolute; z-index: 2; inset-inline-end: 0; inset-block-start: 100%; min-width: 140px; max-width: 220px; width: max-content; padding: 8px; background: var(--background-primary); border: 1px solid var(--background-modifier-border); border-radius: 6px; box-shadow: var(--shadow-s); }
 .fc-todo-filter-menu label { display: flex; align-items: center; gap: 6px; padding: 5px 3px; overflow-wrap: anywhere; }
-.fc-todo-task { display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 0 3px; border-radius: 4px; }
+.fc-todo-task { position: relative; display: flex; align-items: flex-start; gap: 8px; min-height: 32px; padding: 0 3px; border-radius: 4px; }
 .fc-todo-task input[type='checkbox'] { margin: 8px 0 0; flex: none; }
+.fc-todo-editor button.fc-todo-drag-handle, .fc-todo-drag-spacer { flex: 0 0 18px; width: 18px; }
+.fc-todo-editor button.fc-todo-drag-handle { display: grid; place-items: center; padding: 0; background: transparent; box-shadow: none; color: var(--text-muted); opacity: 0; cursor: grab; touch-action: none; user-select: none; }
+.fc-todo-drag-handle::before { content: ''; width: 10px; height: 14px; background-image: radial-gradient(circle, currentColor 1px, transparent 1.5px); background-size: 5px 4px; }
+.fc-todo-task:hover > .fc-todo-drag-handle, .fc-todo-task:focus-within > .fc-todo-drag-handle, .fc-todo-task[data-dragging] > .fc-todo-drag-handle { opacity: 1; }
+.fc-todo-task[data-dragging] { opacity: 0.55; }
+.fc-todo-task[data-dragging] > .fc-todo-drag-handle { cursor: grabbing; }
+.fc-todo-row { position: relative; }
+.fc-todo-row[data-drop-marker]::after { content: ''; position: absolute; inset-inline: 0; height: 2px; background: var(--interactive-accent, var(--text-accent, #8061c9)); pointer-events: none; }
+.fc-todo-row[data-drop-marker='before']::after { inset-block-start: 0; }
+.fc-todo-row[data-drop-marker='after']::after { inset-block-end: 0; }
+.fc-todo-active-region { min-height: 2.25rem; border-radius: 4px; }
+.fc-todo-active-region h3 { margin: 0 0 0.25rem; color: var(--text-muted); font-size: var(--font-ui-small, 13px); font-weight: 500; }
+.fc-todo-active-region + .fc-todo-active-region { margin-block-start: 0.75rem; padding-block-start: 0.75rem; border-top: 1px solid var(--background-modifier-border, #ccc); }
+.fc-todo-editor [data-drop-area] { outline: 2px solid var(--interactive-accent, var(--text-accent, #8061c9)); outline-offset: 2px; }
+.fc-todo-editor button.fc-todo-due-chip { align-self: flex-start; flex: 0 1 auto; white-space: nowrap; margin-top: 3px; height: auto; padding: 2px 7px; background: var(--tag-background, #7772); box-shadow: none; border-radius: 10px; color: var(--text-muted); font-size: var(--font-ui-smaller, 12px); }
+.fc-todo-editor button.fc-todo-due-chip[data-overdue='true'] { color: var(--text-error, #b33); }
+.fc-todo-task-popover { position: absolute; z-index: 3; inset-block-start: 100%; inset-inline-start: 34px; display: grid; gap: 8px; background: var(--background-primary, Canvas); border: 1px solid var(--background-modifier-border, #ccc); border-radius: 6px; padding: 8px; box-shadow: var(--shadow-s); }
+.fc-todo-task-popover label, .fc-todo-date-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fc-todo-date-actions { justify-content: flex-end; }
 .fc-todo-task .fc-todo-title { padding-block: 4px; flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
 .fc-todo-task[data-done='true'] .fc-todo-title { color: var(--text-muted); text-decoration: line-through; }
 .fc-todo-tag { color: var(--tag-color, var(--text-accent)); }
@@ -47,6 +66,7 @@
 .fc-todo-draft-task:hover > .fc-todo-draft-action, .fc-todo-draft-task:focus-within > .fc-todo-draft-action { opacity: 1; pointer-events: auto; }
 .fc-todo-draft-added { color: var(--text-muted); padding-inline-start: 0.6em; font-size: var(--font-ui-smaller); }
 @media (pointer: coarse) {
+  .fc-todo-editor button.fc-todo-drag-handle { opacity: 1; min-height: 44px; flex-basis: 26px; }
   .fc-todo-task, .fc-todo-filter button, .fc-todo-filter-menu label { min-height: 44px; }
   .fc-todo-editor .fc-todo-edit textarea, .fc-todo-edit span, .fc-todo-scratch textarea { font-size: 16px; }
   .fc-todo-scratch .fc-todo-draft-action { position: static; opacity: 1; pointer-events: auto; min-height: 44px; }
