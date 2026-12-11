@@ -180,7 +180,7 @@
 }
 
 .language-learning-question-header,
-.language-learning-controls,
+.language-learning-secondary-actions,
 .language-learning-speech,
 .language-learning-speed-header {
   display: flex;
@@ -253,7 +253,7 @@
 
 .language-learning-prompt {
   display: grid;
-  border-block: 1px solid var(--learning-border);
+  border-block-start: 1px solid var(--learning-border);
 }
 
 .language-learning-strip {
@@ -278,25 +278,10 @@
 }
 
 .language-learning-strip .is-current {
-  grid-template-rows: 1fr auto 1fr;
   color: var(--learning-ink);
   font-size: clamp(1.65rem, 5.5cqi, 3rem);
   font-weight: 720;
   line-height: 1.15;
-}
-
-.language-learning-strip .is-current > span {
-  grid-row: 2;
-}
-
-.language-learning-strip .is-current::after {
-  content: "";
-  grid-row: 3;
-  align-self: start;
-  inline-size: 1rem;
-  block-size: 2px;
-  margin-block-start: 0.45rem;
-  background: var(--learning-accent);
 }
 
 .language-learning-word:first-child,
@@ -331,50 +316,84 @@
 }
 
 .language-learning-entry {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  position: relative;
+  justify-self: center;
+  inline-size: min(100%, 23rem);
 }
 
-.language-learning-question input {
+.language-learning-editor,
+.language-learning-placeholder {
   box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding-inline: 0.8rem;
-  border: 1px solid var(--learning-border);
-  border-radius: 0.25rem;
-  background: var(--learning-background);
-  color: var(--learning-ink);
-  font: inherit;
-  font-size: 1rem;
-  box-shadow: none;
+  padding: 0.45rem 0.6rem 0.65rem;
+  text-align: center;
+  font-size: clamp(1.2rem, 3.6cqi, 1.7rem);
+  line-height: 1.4;
 }
 
-.language-learning-question input:focus {
-  outline: 1px solid var(--learning-accent);
+.language-learning-editor {
+  min-block-size: calc(1.4em + 1.1rem + 2px);
+  border-block-end: 2px solid var(--learning-border);
+  color: var(--learning-ink);
+  caret-color: var(--learning-accent);
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.language-learning-editor:focus {
+  outline: none;
   border-color: var(--learning-accent);
 }
 
-.language-learning-practice button.language-learning-submit {
-  padding-inline: clamp(0.7rem, 3cqi, 1.3rem);
-  border-color: transparent;
-  background: var(--learning-accent);
-  color: var(--text-on-accent, #fff);
-  font-size: 0.875rem;
-  font-weight: 660;
+.language-learning-placeholder {
+  position: absolute;
+  inset: 0;
+  color: var(--learning-muted);
+  opacity: 0.8;
+  pointer-events: none;
 }
 
-.language-learning-practice button.language-learning-submit:enabled:hover {
-  background: var(--interactive-accent-hover, color-mix(in srgb, var(--learning-accent) 86%, black));
+.language-learning-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.language-learning-secondary-actions {
+  grid-area: 1 / 1;
+  gap: 0.15rem;
+}
+
+.language-learning-practice .language-learning-delete-word:hover,
+.language-learning-practice .language-learning-delete-word:focus-visible {
+  color: var(--text-error, #ad3445);
 }
 
 .language-learning-shortcuts {
+  grid-area: 1 / 2;
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  margin-inline-start: auto;
+  justify-self: center;
   color: var(--learning-muted);
   font-size: 0.72rem;
+}
+
+@container language-practice (max-width: 25rem) {
+  .language-learning-controls {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .language-learning-shortcuts {
+    grid-area: 1 / 1;
+    padding-block-start: 0.25rem;
+  }
+
+  .language-learning-secondary-actions {
+    grid-area: 2 / 1;
+  }
 }
 
 .language-learning-shortcuts kbd {

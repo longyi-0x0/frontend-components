@@ -32,6 +32,7 @@ type ImePracticeActions = {
   onSubmit: (value: string, correctedBeforeSubmit: boolean) => void;
   onHint: () => void;
   onSkip: () => void;
+  onDeleteWord?: () => void;
   onSpeak?: () => void;
   onToggleAutoSpeak?: () => void;
 };
@@ -125,16 +126,27 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   fallbackAudio.className = "language-learning-fallback-audio";
   const entry = doc.createElement("div");
   entry.className = "language-learning-entry";
-  const input = doc.createElement("input");
-  input.type = "text";
-  input.setAttribute("aria-label", "用输入法打出原词");
-  input.setAttribute("aria-keyshortcuts", "Enter Space");
-  input.placeholder = "输入原词";
-  input.autocomplete = "off";
-  input.setAttribute("autocapitalize", "off");
-  input.spellcheck = false;
+  const editor = doc.createElement("div");
+  editor.className = "language-learning-editor";
+  editor.contentEditable = "plaintext-only";
+  editor.dir = "auto";
+  editor.setAttribute("role", "textbox");
+  editor.setAttribute("aria-label", "用输入法打出原词");
+  editor.setAttribute("aria-multiline", "false");
+  editor.setAttribute("aria-keyshortcuts", "Enter Space");
+  editor.setAttribute("autocapitalize", "off");
+  editor.setAttribute("autocorrect", "off");
+  editor.enterKeyHint = "done";
+  editor.spellcheck = false;
+  const placeholder = doc.createElement("span");
+  placeholder.className = "language-learning-placeholder";
+  placeholder.textContent = "输入原词";
+  placeholder.setAttribute("aria-hidden", "true");
+  entry.append(editor, placeholder);
   const controls = doc.createElement("div");
   controls.className = "language-learning-controls";
+  const secondaryActions = doc.createElement("div");
+  secondaryActions.className = "language-learning-secondary-actions";
   const inputFooter = doc.createElement("div");
   const shortcuts = doc.createElement("span");
   shortcuts.className = "language-learning-shortcuts";
@@ -145,16 +157,17 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
     shortcuts.append(keycap);
   }
   shortcuts.append("提交");
-  const submit = doc.createElement("button");
   const hint = doc.createElement("button");
   const skip = doc.createElement("button");
-  for (const [button, label] of [[submit, "提交"], [hint, "怎么打"], [skip, "跳过"]] as const) {
+  const deleteWord = doc.createElement("button");
+  deleteWord.className = "language-learning-delete-word";
+  deleteWord.hidden = !actions.onDeleteWord;
+  for (const [button, label] of [[hint, "怎么打"], [skip, "跳过"], [deleteWord, "删除此词"]] as const) {
     button.type = "button";
     button.textContent = label;
   }
-  submit.className = "mod-cta language-learning-submit";
-  entry.append(input, submit);
-  controls.append(hint, skip, shortcuts);
+  secondaryActions.append(hint, skip, deleteWord);
+  controls.append(shortcuts, secondaryActions);
   const feedback = doc.createElement("p");
   feedback.className = "language-learning-feedback";
   feedback.setAttribute("role", "status");
@@ -165,7 +178,7 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   const helpMessage = doc.createElement("p");
   const helpSections = doc.createElement("dl");
   help.append(helpMessage, helpSections);
-  question.append(questionHeader, prompt, fallbackAudio, entry, inputFooter, help);
+  question.append(questionHeader, prompt, entry, inputFooter, fallbackAudio, help);
   const message = doc.createElement("p");
   message.className = "language-learning-message";
   const speed = createTypingSpeed(doc);
@@ -181,46 +194,87 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   let turn: number | undefined;
   let wordSeparators = 0;
   let literalSpace = false;
+  let readOnly = false;
   let renderedHint: ImeHint | undefined;
-  const trackCommittedEdit = () => {
-    const value = input.value;
+  const readValue = () => editor.textContent ?? "";
+  const updatePlaceholder = () => { placeholder.hidden = Boolean(readValue()); };
+  const trackCommittedEdit = (value = readValue()) => {
     if (!value.startsWith(committedValue)) correctedBeforeSubmit = true;
     committedValue = value;
   };
   const submitInput = (allowEmpty: boolean) => {
-    const empty = !input.value.trim();
-    if (turn === undefined || composing || (empty ? !allowEmpty : submit.disabled)) return;
-    trackCommittedEdit();
-    actions.onSubmit(input.value, correctedBeforeSubmit);
+    const value = readValue();
+    if (turn === undefined || composing || (value.trim() ? readOnly : !allowEmpty)) return;
+    trackCommittedEdit(value);
+    actions.onSubmit(value, correctedBeforeSubmit);
   };
-  const atEnd = () => input.selectionStart === input.value.length && input.selectionEnd === input.value.length;
+  const atEnd = () => {
+    const selection = doc.getSelection();
+    if (!selection?.isCollapsed || !selection.focusNode || !editor.contains(selection.focusNode)) return false;
+    const tail = doc.createRange();
+    tail.selectNodeContents(editor);
+    tail.setStart(selection.focusNode, selection.focusOffset);
+    return tail.toString() === "";
+  };
   const mayFinishWithSpace = (value: string) => (value.trim().match(/\s+/gu)?.length ?? 0) >= wordSeparators;
   const submitCommittedSpace = (data: string | null) => {
-    if ((data !== " " && data !== ideographicSpace) || literalSpace || submit.disabled || !atEnd() || !input.value.endsWith(data)) return false;
-    const value = input.value.slice(0, -1);
+    const entered = readValue();
+    if ((data !== " " && data !== ideographicSpace) || literalSpace || readOnly || !atEnd() || !entered.endsWith(data)) return false;
+    const value = entered.slice(0, -1);
     if (!value.trim() || !mayFinishWithSpace(value)) return false;
-    input.value = value;
+    editor.textContent = value;
+    doc.getSelection()?.collapse(editor, editor.childNodes.length);
     submitInput(false);
     return true;
   };
-  input.addEventListener("compositionstart", () => { composing = true; });
-  input.addEventListener("compositionend", event => {
+  editor.addEventListener("compositionstart", () => { composing = true; });
+  editor.addEventListener("compositionend", event => {
     composing = false;
+    updatePlaceholder();
     if (!submitCommittedSpace(event.data) && event.data !== "") trackCommittedEdit();
   });
-  input.addEventListener("input", event => {
+  editor.addEventListener("input", event => {
     const { data, inputType, isComposing } = event as InputEvent;
+    updatePlaceholder();
     if (composing || isComposing) return;
     if (inputType !== "insertText" || !submitCommittedSpace(data)) trackCommittedEdit();
     literalSpace = false;
   });
-  input.addEventListener("beforeinput", event => {
+  editor.addEventListener("beforeinput", event => {
     const { inputType, isComposing } = event as InputEvent;
+    if (inputType === "insertParagraph" || inputType === "insertLineBreak") {
+      event.preventDefault();
+      if (!isComposing) submitInput(true);
+      return;
+    }
+    if (readOnly) {
+      event.preventDefault();
+      return;
+    }
     if ((composing || isComposing) && (inputType === "deleteContentBackward" || inputType === "deleteContentForward")) {
       correctedBeforeSubmit = true;
     }
   });
-  input.addEventListener("keydown", event => {
+  editor.addEventListener("paste", event => {
+    const text = event.clipboardData?.getData("text/plain") ?? "";
+    if (!readOnly && !/[\r\n]/.test(text)) return;
+    event.preventDefault();
+    if (readOnly) return;
+    const selection = doc.getSelection();
+    if (!selection?.rangeCount) return;
+    const range = selection.getRangeAt(0);
+    if (!editor.contains(range.commonAncestorContainer)) return;
+    const pasted = doc.createTextNode(text.replace(/[\r\n]+/g, " "));
+    range.deleteContents();
+    range.insertNode(pasted);
+    selection.collapse(pasted, pasted.length);
+    updatePlaceholder();
+    trackCommittedEdit();
+  });
+  editor.addEventListener("drop", event => {
+    if (readOnly || /[\r\n]/.test(event.dataTransfer?.getData("text/plain") ?? "")) event.preventDefault();
+  });
+  editor.addEventListener("keydown", event => {
     const space = event.key === " " || event.key === ideographicSpace || event.key === "Spacebar" || event.code === "Space";
     if (space) literalSpace = event.shiftKey;
     if (composing || event.isComposing || event.keyCode === 229) {
@@ -229,19 +283,46 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
     }
     if ((!space && event.key !== "Enter") ||
       event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
-    if (space && (literalSpace || !atEnd() || !mayFinishWithSpace(input.value))) return;
+    if (space && (literalSpace || !atEnd() || !mayFinishWithSpace(readValue()))) return;
     event.preventDefault();
     if (!event.repeat) submitInput(!space);
   });
-  submit.onclick = () => submitInput(true);
   hint.onclick = actions.onHint;
   skip.onclick = actions.onSkip;
+  deleteWord.onclick = actions.onDeleteWord ?? null;
   play.onclick = actions.onSpeak ?? null;
   autoSpeak.onclick = actions.onToggleAutoSpeak ?? null;
   const updateStatistics = () => {
     statistics.hidden = progress.hidden && speed.element.hidden;
     layout.classList.toggle("has-statistics", !statistics.hidden);
   };
+
+  const renderHint = (nextHint?: ImeHint) => {
+    hint.disabled = readOnly || Boolean(nextHint);
+    if (renderedHint === nextHint) return;
+    const sections = nextHint?.sections ?? [];
+    const addedLabels = sections.length !== (renderedHint?.sections?.length ?? 0) ||
+      sections.some((section, index) => section.label !== renderedHint?.sections?.[index]?.label);
+    renderedHint = nextHint;
+    help.hidden = !nextHint;
+    helpMessage.hidden = !nextHint?.message;
+    helpMessage.textContent = nextHint?.message ?? "";
+    help.setAttribute("aria-busy", String(Boolean(nextHint?.loading)));
+    if (addedLabels) {
+      helpSections.replaceChildren();
+      for (const { label } of sections) {
+        const term = doc.createElement("dt");
+        term.textContent = label;
+        helpSections.append(term, doc.createElement("dd"));
+      }
+    }
+    for (const [index, { text }] of sections.entries()) {
+      const description = helpSections.children[index * 2 + 1];
+      if (description.textContent !== text) description.textContent = text;
+    }
+    helpSections.hidden = !sections.length;
+  };
+  help.hidden = true;
 
   return {
     render(state: ImePracticeState) {
@@ -264,7 +345,7 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
         return;
       }
       autoSpeak.setAttribute("aria-pressed", String(state.autoSpeak === true));
-      input.lang = state.language;
+      editor.lang = state.language;
       wordSeparators = state.text.match(/\s+/gu)?.length ?? 0;
       const words = [state.previous.at(-2), state.previous.at(-1), state, state.upcoming[0], state.upcoming[1]];
       for (const [index, text] of slots.entries()) {
@@ -274,38 +355,26 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
       }
       note.hidden = !state.note;
       note.textContent = state.note ?? "";
-      input.readOnly = state.busy;
-      submit.disabled = state.busy;
+      readOnly = state.busy;
+      editor.setAttribute("aria-readonly", String(readOnly));
       skip.disabled = state.busy || !state.canSkip;
-      hint.disabled = state.busy || Boolean(state.hint);
+      deleteWord.disabled = state.busy;
       feedback.textContent = state.feedback;
       feedback.classList.toggle("has-feedback", Boolean(state.feedback));
-      help.hidden = !state.hint;
-      if (renderedHint !== state.hint) {
-        renderedHint = state.hint;
-        helpMessage.hidden = !renderedHint?.message;
-        helpMessage.textContent = renderedHint?.message ?? "";
-        helpSections.replaceChildren();
-        for (const { label, text } of renderedHint?.sections ?? []) {
-          const term = doc.createElement("dt");
-          term.textContent = label;
-          const description = doc.createElement("dd");
-          description.textContent = text;
-          helpSections.append(term, description);
-        }
-        helpSections.hidden = !renderedHint?.sections?.length;
-        help.setAttribute("aria-busy", String(Boolean(renderedHint?.loading)));
-      }
+      renderHint(state.hint);
       if (turn !== state.turn) {
         turn = state.turn;
         composing = false;
         committedValue = "";
         correctedBeforeSubmit = false;
         literalSpace = false;
-        input.value = "";
-        input.focus();
+        editor.textContent = "";
+        updatePlaceholder();
+        editor.focus();
+        doc.getSelection()?.collapse(editor, 0);
       }
     },
+    renderHint,
     renderSpeed(state?: Parameters<typeof speed.render>[0]) {
       speed.render(state);
       updateStatistics();

@@ -9,6 +9,7 @@ type Props = {
   onSubmit: (value: string, correctedBeforeSubmit: boolean) => void;
   onHint: () => void;
   onSkip: () => void;
+  onDeleteWord: () => void;
   onSpeak: () => void;
   onToggleAutoSpeak: () => void;
 };
@@ -35,15 +36,22 @@ const meta = {
   id: "language-learning-ime-practice",
   title: "语言学习/看词打读音",
   component: ImePractice,
-  args: { state: question, onSubmit: fn(), onHint: fn(), onSkip: fn(), onSpeak: fn(), onToggleAutoSpeak: fn() },
+  args: { state: question, onSubmit: fn(), onHint: fn(), onSkip: fn(), onDeleteWord: fn(), onSpeak: fn(), onToggleAutoSpeak: fn() },
 } satisfies Meta<typeof ImePractice>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+function setEditorText(editor: HTMLElement, value: string, event: InputEventInit = {}) {
+  editor.textContent = value;
+  editor.ownerDocument.getSelection()?.collapse(editor, editor.childNodes.length);
+  return fireEvent.input(editor, event);
+}
 
 export const Practice: Story = {
   name: "输入法提交",
   play: async ({ canvas, canvasElement, args }) => {
     const input = canvas.getByRole("textbox");
+    await expect(canvas.queryByRole("button", { name: "提交" })).toBeNull();
     await expect(canvas.getByText("40 / 281")).toBeVisible();
     await expect(canvas.getByText("12 / 281")).toBeVisible();
     await expect(canvas.getByText("8 / 12")).toBeVisible();
@@ -52,10 +60,13 @@ export const Practice: Story = {
     await expect([...strip.children].map(slot => slot.textContent)).toEqual(["山", "川", "学校", "猫", "図書館"]);
     const stripBounds = strip.getBoundingClientRect();
     const currentBounds = strip.children[2].getBoundingClientRect();
+    const editorBounds = input.getBoundingClientRect();
     await expect(Math.abs(stripBounds.left + stripBounds.width / 2 - currentBounds.left - currentBounds.width / 2)).toBeLessThan(1);
+    await expect(Math.abs(editorBounds.left + editorBounds.width / 2 - currentBounds.left - currentBounds.width / 2)).toBeLessThan(1);
+    await expect(editorBounds.top).toBeGreaterThan(currentBounds.bottom);
     await fireEvent.compositionStart(input);
-    await fireEvent.input(input, { target: { value: "がっこう" }, isComposing: true });
-    await fireEvent.input(input, { target: { value: "学校" } });
+    await setEditorText(input, "がっこう", { isComposing: true });
+    await setEditorText(input, "学校");
     await fireEvent.keyDown(input, { key: " ", isComposing: true });
     await fireEvent.keyDown(input, { key: "Enter", isComposing: true });
     await expect(args.onSubmit).not.toHaveBeenCalled();
@@ -67,15 +78,34 @@ export const Practice: Story = {
   },
 };
 
+export const DeleteWord: Story = {
+  name: "删除当前词语入口",
+  play: async ({ canvas, args, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "删除此词" }));
+    await expect(args.onDeleteWord).toHaveBeenCalledOnce();
+  },
+};
+
+export const HintStreaming: Story = {
+  name: "正在显示收到的提示",
+  args: { state: { ...question, hint: { loading: true, sections: [
+    { label: "罗马音", text: "gakkou" },
+    { label: "按键", text: "输入 gakkou" },
+  ] } } },
+};
+
 export const Phrase: Story = {
   name: "短语中的空格",
   args: { state: { ...question, text: "New York", language: "en" } },
-  play: async ({ canvas, args, userEvent }) => {
+  play: async ({ canvas, args }) => {
     const input = canvas.getByRole("textbox");
-    await userEvent.type(input, "New York");
-    await expect(input).toHaveValue("New York");
+    await setEditorText(input, "New");
+    await fireEvent.keyDown(input, { key: " " });
     await expect(args.onSubmit).not.toHaveBeenCalled();
-    await userEvent.keyboard(" ");
+    await setEditorText(input, "New York");
+    await expect(input).toHaveTextContent("New York");
+    await expect(args.onSubmit).not.toHaveBeenCalled();
+    await fireEvent.keyDown(input, { key: " " });
     await expect(args.onSubmit).toHaveBeenCalledWith("New York", false);
   },
 };
@@ -99,16 +129,16 @@ export const FullwidthSpace: Story = {
     const input = canvas.getByRole("textbox");
     const space = "\u3000";
     await fireEvent.compositionStart(input);
-    await fireEvent.input(input, { target: { value: "がっこう" }, isComposing: true });
+    await setEditorText(input, "がっこう", { isComposing: true });
     await fireEvent.keyDown(input, { key: space, code: "Space", isComposing: true });
     await expect(args.onSubmit).not.toHaveBeenCalled();
-    await fireEvent.input(input, { target: { value: "学校" } });
+    await setEditorText(input, "学校");
     await fireEvent.compositionEnd(input, { data: "学校" });
     await fireEvent.keyDown(input, { key: space, code: "Space" });
     await expect(args.onSubmit).toHaveBeenNthCalledWith(1, "学校", false);
-    await fireEvent.input(input, { target: { value: "学校" + space }, data: space, inputType: "insertText" });
+    await setEditorText(input, "学校" + space, { data: space, inputType: "insertText" });
     await expect(args.onSubmit).toHaveBeenNthCalledWith(2, "学校", false);
-    await fireEvent.input(input, { target: { value: "学校 " }, data: " ", inputType: "insertText" });
+    await setEditorText(input, "学校 ", { data: " ", inputType: "insertText" });
     await expect(args.onSubmit).toHaveBeenNthCalledWith(3, "学校", false);
   },
 };
@@ -117,9 +147,9 @@ export const CorrectBeforeSubmit: Story = {
   name: "提交前删掉重打",
   play: async ({ canvas, args }) => {
     const input = canvas.getByRole("textbox");
-    await fireEvent.input(input, { target: { value: "学生" } });
-    await fireEvent.input(input, { target: { value: "" }, inputType: "deleteContentBackward" });
-    await fireEvent.input(input, { target: { value: "学校" } });
+    await setEditorText(input, "学生");
+    await setEditorText(input, "", { inputType: "deleteContentBackward" });
+    await setEditorText(input, "学校");
     await expect(args.onSubmit).not.toHaveBeenCalled();
     await fireEvent.keyDown(input, { key: " " });
     await expect(args.onSubmit).toHaveBeenCalledExactlyOnceWith("学校", true);
@@ -131,13 +161,30 @@ export const CorrectDuringComposition: Story = {
   play: async ({ canvas, args }) => {
     const input = canvas.getByRole("textbox");
     await fireEvent.compositionStart(input);
-    await fireEvent.input(input, { target: { value: "がっこい" }, isComposing: true });
+    await setEditorText(input, "がっこい", { isComposing: true });
     await fireEvent.keyDown(input, { key: "Process", code: "Backspace", isComposing: true });
-    await fireEvent.input(input, { target: { value: "学校" }, isComposing: true });
+    await setEditorText(input, "学校", { isComposing: true });
     await fireEvent.compositionEnd(input, { data: "学校" });
     await expect(args.onSubmit).not.toHaveBeenCalled();
     await fireEvent.keyDown(input, { key: "Enter" });
     await expect(args.onSubmit).toHaveBeenCalledExactlyOnceWith("学校", true);
+  },
+};
+
+export const PasteAndMobileEnter: Story = {
+  name: "粘贴短语与手机回车",
+  args: { state: { ...question, text: "New York", language: "en" } },
+  play: async ({ canvas, args }) => {
+    const input = canvas.getByRole("textbox");
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", "New\nYork");
+    await fireEvent(input, new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData }));
+    await expect(input).toHaveTextContent("New York");
+    await expect(input.querySelector("br")).toBeNull();
+    await fireEvent(input, new InputEvent("beforeinput", {
+      bubbles: true, cancelable: true, inputType: "insertParagraph",
+    }));
+    await expect(args.onSubmit).toHaveBeenCalledExactlyOnceWith("New York", false);
   },
 };
 
