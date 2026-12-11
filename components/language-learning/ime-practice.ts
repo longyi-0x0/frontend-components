@@ -1,7 +1,9 @@
 import "./ime-practice.css";
-import { createDeckProgressRing, deckProgressLabels, type DeckProgress } from "./progress";
+import { createDeckProgressRing, type DeckProgress } from "./progress";
+import { createTypingSpeed } from "./typing-speed";
 
 export { createDeckProgressRing, type DeckProgress } from "./progress";
+export type { TypingSpeedState } from "./typing-speed";
 
 type PracticeWord = { text: string; language: string };
 export type ImeHint = {
@@ -21,6 +23,7 @@ export type ImePracticeState = (
     busy: boolean;
     feedback: string;
     hint?: ImeHint;
+    autoSpeak?: boolean;
   }
   | { kind: "message"; text: string; error?: boolean }
 ) & { progress?: DeckProgress };
@@ -29,6 +32,8 @@ type ImePracticeActions = {
   onSubmit: (value: string, correctedBeforeSubmit: boolean) => void;
   onHint: () => void;
   onSkip: () => void;
+  onSpeak?: () => void;
+  onToggleAutoSpeak?: () => void;
 };
 
 const ideographicSpace = "\u3000";
@@ -40,26 +45,66 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   panel.setAttribute("aria-label", "看词打读音");
   root.append(panel);
 
-  const progress = doc.createElement("div");
+  const header = doc.createElement("header");
+  header.className = "language-learning-header";
+  const title = doc.createElement("h1");
+  title.textContent = "看词打读音";
+  header.append(title);
+  const layout = doc.createElement("div");
+  layout.className = "language-learning-layout";
+  const stage = doc.createElement("div");
+  stage.className = "language-learning-stage";
+  const statistics = doc.createElement("aside");
+  statistics.className = "language-learning-statistics";
+  statistics.setAttribute("aria-label", "练习统计");
+
+  const progress = doc.createElement("section");
   progress.className = "language-learning-progress";
+  const progressHeading = doc.createElement("h2");
+  progressHeading.textContent = "复习进度";
+  const progressOverview = doc.createElement("div");
+  progressOverview.className = "language-learning-progress-overview";
   const progressRing = createDeckProgressRing(doc);
   progressRing.element.setAttribute("aria-hidden", "true");
-  const progressText = doc.createElement("div");
   const progressMetrics = doc.createElement("div");
   progressMetrics.className = "language-learning-progress-metrics";
-  const progressLabels = ["coverage", "memory", "today"].map(kind => {
-    const label = doc.createElement("span");
-    label.className = `is-${kind}`;
-    progressMetrics.append(label);
-    return label;
+  const progressValues = [["已练", "coverage"], ["稳定记忆", "memory"], ["今日复习", "today"]].map(([label, kind]) => {
+    const row = doc.createElement("div");
+    row.className = `is-${kind}`;
+    const value = doc.createElement("strong");
+    row.append(label, value);
+    progressMetrics.append(row);
+    return value;
   });
-  const reviewCounts = doc.createElement("div");
+  const reviewCounts = doc.createElement("p");
   reviewCounts.className = "language-learning-review-counts";
-  progressText.append(progressMetrics, reviewCounts);
-  progress.append(progressRing.element, progressText);
+  progressOverview.append(progressRing.element, progressMetrics);
+  progress.append(progressHeading, progressOverview, reviewCounts);
 
-  const question = doc.createElement("div");
+  const question = doc.createElement("section");
   question.className = "language-learning-question";
+  const questionHeader = doc.createElement("div");
+  questionHeader.className = "language-learning-question-header";
+  const questionTitle = doc.createElement("h2");
+  questionTitle.textContent = "当前词语";
+  const speechControls = doc.createElement("div");
+  speechControls.className = "language-learning-speech";
+  const play = doc.createElement("button");
+  play.type = "button";
+  play.className = "language-learning-play";
+  play.textContent = "播放读音";
+  play.hidden = !actions.onSpeak;
+  const autoSpeak = doc.createElement("button");
+  autoSpeak.type = "button";
+  autoSpeak.className = "language-learning-auto-speak";
+  autoSpeak.textContent = "自动朗读";
+  autoSpeak.title = "连续答错并出现提示时自动朗读";
+  autoSpeak.hidden = !actions.onToggleAutoSpeak;
+  speechControls.append(play, autoSpeak);
+  questionHeader.append(questionTitle, speechControls);
+
+  const prompt = doc.createElement("div");
+  prompt.className = "language-learning-prompt";
   const strip = doc.createElement("div");
   strip.className = "language-learning-strip";
   strip.dir = "ltr";
@@ -74,36 +119,61 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
     return text;
   });
   const note = doc.createElement("p");
+  note.className = "language-learning-note";
+  prompt.append(strip, note);
+  const fallbackAudio = doc.createElement("div");
+  fallbackAudio.className = "language-learning-fallback-audio";
+  const entry = doc.createElement("div");
+  entry.className = "language-learning-entry";
   const input = doc.createElement("input");
   input.type = "text";
   input.setAttribute("aria-label", "用输入法打出原词");
   input.setAttribute("aria-keyshortcuts", "Enter Space");
-  input.placeholder = "空格或回车提交";
+  input.placeholder = "输入原词";
   input.autocomplete = "off";
   input.setAttribute("autocapitalize", "off");
   input.spellcheck = false;
   const controls = doc.createElement("div");
   controls.className = "language-learning-controls";
+  const inputFooter = doc.createElement("div");
+  const shortcuts = doc.createElement("span");
+  shortcuts.className = "language-learning-shortcuts";
+  shortcuts.setAttribute("aria-label", "空格或回车提交");
+  for (const key of ["空格", "Enter"]) {
+    const keycap = doc.createElement("kbd");
+    keycap.textContent = key;
+    shortcuts.append(keycap);
+  }
+  shortcuts.append("提交");
   const submit = doc.createElement("button");
   const hint = doc.createElement("button");
   const skip = doc.createElement("button");
   for (const [button, label] of [[submit, "提交"], [hint, "怎么打"], [skip, "跳过"]] as const) {
     button.type = "button";
     button.textContent = label;
-    controls.append(button);
   }
-  submit.className = "mod-cta";
+  submit.className = "mod-cta language-learning-submit";
+  entry.append(input, submit);
+  controls.append(hint, skip, shortcuts);
   const feedback = doc.createElement("p");
+  feedback.className = "language-learning-feedback";
   feedback.setAttribute("role", "status");
+  inputFooter.append(controls, feedback);
   const help = doc.createElement("div");
   help.className = "language-learning-hint";
   help.setAttribute("aria-live", "polite");
   const helpMessage = doc.createElement("p");
   const helpSections = doc.createElement("dl");
   help.append(helpMessage, helpSections);
-  question.append(strip, input, note, controls, feedback, help);
+  question.append(questionHeader, prompt, fallbackAudio, entry, inputFooter, help);
   const message = doc.createElement("p");
-  panel.append(progress, question, message);
+  message.className = "language-learning-message";
+  const speed = createTypingSpeed(doc);
+  statistics.hidden = true;
+  statistics.append(progress, speed.element);
+  stage.append(question, message);
+  layout.append(stage, statistics);
+  panel.append(header, layout);
 
   let composing = false;
   let committedValue = "";
@@ -166,16 +236,23 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
   submit.onclick = () => submitInput(true);
   hint.onclick = actions.onHint;
   skip.onclick = actions.onSkip;
+  play.onclick = actions.onSpeak ?? null;
+  autoSpeak.onclick = actions.onToggleAutoSpeak ?? null;
+  const updateStatistics = () => {
+    statistics.hidden = progress.hidden && speed.element.hidden;
+    layout.classList.toggle("has-statistics", !statistics.hidden);
+  };
 
   return {
     render(state: ImePracticeState) {
       progress.hidden = !state.progress;
+      updateStatistics();
       if (state.progress) {
         progressRing.render(state.progress);
-        const labels = deckProgressLabels(state.progress);
-        for (const [index, label] of progressLabels.entries()) label.textContent = labels[index];
-        const { dailyTotal, dailyCompleted, needsPractice } = state.progress;
-        progressLabels[2].classList.toggle("is-inactive", dailyTotal === 0);
+        const { practiced, stable, total, dailyTotal, dailyCompleted, needsPractice } = state.progress;
+        progressValues[0].textContent = `${practiced} / ${total}`;
+        progressValues[1].textContent = `${stable} / ${total}`;
+        progressValues[2].textContent = dailyTotal ? `${dailyCompleted} / ${dailyTotal}` : "—";
         reviewCounts.textContent = `今日待复习 ${dailyTotal - dailyCompleted} 题 · 需补练 ${needsPractice} 题`;
       }
       question.hidden = state.kind !== "question";
@@ -186,6 +263,7 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
         turn = undefined;
         return;
       }
+      autoSpeak.setAttribute("aria-pressed", String(state.autoSpeak === true));
       input.lang = state.language;
       wordSeparators = state.text.match(/\s+/gu)?.length ?? 0;
       const words = [state.previous.at(-2), state.previous.at(-1), state, state.upcoming[0], state.upcoming[1]];
@@ -201,6 +279,7 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
       skip.disabled = state.busy || !state.canSkip;
       hint.disabled = state.busy || Boolean(state.hint);
       feedback.textContent = state.feedback;
+      feedback.classList.toggle("has-feedback", Boolean(state.feedback));
       help.hidden = !state.hint;
       if (renderedHint !== state.hint) {
         renderedHint = state.hint;
@@ -227,6 +306,14 @@ export function mountImePractice(root: HTMLElement, actions: ImePracticeActions)
         input.focus();
       }
     },
-    destroy() { panel.remove(); },
+    renderSpeed(state?: Parameters<typeof speed.render>[0]) {
+      speed.render(state);
+      updateStatistics();
+    },
+    showAudio(audio: HTMLAudioElement) { fallbackAudio.append(audio); },
+    destroy() {
+      speed.destroy();
+      panel.remove();
+    },
   };
 }

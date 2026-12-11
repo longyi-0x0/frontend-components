@@ -1,13 +1,16 @@
 import React, { useEffect, useRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fireEvent, fn } from "storybook/test";
-import { mountImePractice, type ImePracticeState } from "../components/language-learning/ime-practice";
+import { mountImePractice, type ImePracticeState, type TypingSpeedState } from "../components/language-learning/ime-practice";
 
 type Props = {
   state: ImePracticeState;
+  speed?: TypingSpeedState;
   onSubmit: (value: string, correctedBeforeSubmit: boolean) => void;
   onHint: () => void;
   onSkip: () => void;
+  onSpeak: () => void;
+  onToggleAutoSpeak: () => void;
 };
 
 function ImePractice(props: Props) {
@@ -16,13 +19,14 @@ function ImePractice(props: Props) {
     if (!root.current) return;
     const panel = mountImePractice(root.current, props);
     panel.render(props.state);
+    panel.renderSpeed(props.speed);
     return () => panel.destroy();
   }, [props]);
   return <div ref={root} />;
 }
 
 const question = {
-  kind: "question", turn: 2, text: "学校", language: "ja", busy: false, feedback: "", canSkip: true,
+  kind: "question", turn: 2, text: "学校", language: "ja", busy: false, feedback: "", canSkip: true, autoSpeak: true,
   progress: { practiced: 40, stable: 12, total: 281, dailyCompleted: 8, dailyTotal: 12, needsPractice: 6 },
   previous: [{ text: "山", language: "ja" }, { text: "川", language: "ja" }],
   upcoming: [{ text: "猫", language: "ja" }, { text: "図書館", language: "ja" }],
@@ -31,7 +35,7 @@ const meta = {
   id: "language-learning-ime-practice",
   title: "语言学习/看词打读音",
   component: ImePractice,
-  args: { state: question, onSubmit: fn(), onHint: fn(), onSkip: fn() },
+  args: { state: question, onSubmit: fn(), onHint: fn(), onSkip: fn(), onSpeak: fn(), onToggleAutoSpeak: fn() },
 } satisfies Meta<typeof ImePractice>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -40,9 +44,9 @@ export const Practice: Story = {
   name: "输入法提交",
   play: async ({ canvas, canvasElement, args }) => {
     const input = canvas.getByRole("textbox");
-    await expect(canvas.getByText("已练 40 / 281 题")).toBeVisible();
-    await expect(canvas.getByText("稳定记忆 12 / 281 题")).toBeVisible();
-    await expect(canvas.getByText("今日复习 8 / 12 题")).toBeVisible();
+    await expect(canvas.getByText("40 / 281")).toBeVisible();
+    await expect(canvas.getByText("12 / 281")).toBeVisible();
+    await expect(canvas.getByText("8 / 12")).toBeVisible();
     await expect(canvas.getByText("今日待复习 4 题 · 需补练 6 题")).toBeVisible();
     const strip = canvasElement.querySelector(".language-learning-strip")!;
     await expect([...strip.children].map(slot => slot.textContent)).toEqual(["山", "川", "学校", "猫", "図書館"]);
@@ -166,4 +170,27 @@ export const Done: Story = {
   name: "待练词完成",
   args: { state: { kind: "message", text: "待练词已全部完成。",
     progress: { practiced: 281, stable: 281, total: 281, dailyCompleted: 0, dailyTotal: 0, needsPractice: 0 } } },
+};
+
+export const SpeedTrend: Story = {
+  name: "练习速度趋势",
+  args: { speed: { current: 12, today: "2026-12-11", dailyBest: {
+    "2026-11-29": 7, "2026-11-30": 10, "2026-12-03": 9,
+    "2026-12-04": 14, "2026-12-05": 13, "2026-12-09": 16, "2026-12-11": 18,
+  } } },
+  play: async ({ canvas, args, userEvent }) => {
+    await expect(canvas.getByText("12", { exact: true })).toBeVisible();
+    await expect(canvas.getByText("18", { exact: true })).toBeVisible();
+    await expect(canvas.getByRole("img", { name: /2026-12-11：18 词\/分钟/ })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "播放读音" }));
+    await expect(args.onSpeak).toHaveBeenCalledOnce();
+    const autoSpeak = canvas.getByRole("button", { name: "自动朗读", pressed: true });
+    await userEvent.click(autoSpeak);
+    await expect(args.onToggleAutoSpeak).toHaveBeenCalledOnce();
+  },
+};
+
+export const SpeedEmpty: Story = {
+  name: "尚无速度记录",
+  args: { speed: { current: 0, today: "2026-12-11", dailyBest: {} } },
 };
