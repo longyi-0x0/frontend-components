@@ -1,0 +1,105 @@
+.at-chart {
+  --at-chart-height: 184px;
+  --at-axis-width: 53px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 14px;
+  padding: 15px 14px 10px 8px;
+}
+
+.at-chart-scroll { overflow-x: auto; }
+
+.at-chart-plot {
+  display: grid;
+  grid-template-columns: var(--at-axis-width) minmax(0, 1fr);
+  grid-template-rows: var(--at-chart-height) 23px;
+  min-width: max(280px, calc(var(--at-periods) * 16px + var(--at-axis-width)));
+  isolation: isolate;
+  padding-block: 6px 1px;
+}
+
+.at-axis, .at-grid {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.at-axis {
+  grid-area: 1 / 1;
+  padding-inline-end: 8px;
+  text-align: end;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 0;
+}
+
+.at-grid {
+  grid-area: 1 / 2;
+  pointer-events: none;
+}
+
+.at-grid i { border-top: 1px solid var(--background-modifier-border); }
+
+.at-periods {
+  grid-area: 1 / 2 / 3;
+  display: grid;
+  grid-template-columns: repeat(var(--at-periods), minmax(0, 1fr));
+  gap: 3px;
+}
+
+.at-period {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: var(--at-chart-height) 23px;
+}
+
+.at-chart .at-period-button {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  align-items: stretch;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 5px 5px 0 0;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.at-chart .at-period-button:hover,
+.at-chart .at-period-button[aria-pressed="true"] {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 0 -2px var(--interactive-accent);
+}
+
+.at-period-button span:first-child { border-radius: 0; }
+.at-period-button span:last-child { border-radius: 5px 5px 0 0; }
+.at-period-button span + span { box-shadow: inset 0 -1px rgba(255, 255, 255, 0.30); }
+
+.at-paused {
+  background-image: repeating-linear-gradient(135deg, transparent 0 3px, rgb(255 255 255 / 28%) 3px 4px);
+}
+
+.at-period-label {
+  text-align: center;
+  white-space: nowrap;
+  padding-top: 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.at-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 13px;
+  border-top: 1px solid var(--background-modifier-border);
+  padding: 9px 8px 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.at-legend span { display: flex; align-items: center; gap: 6px; }
+.at-legend i { flex: 0 0 9px; width: 9px; height: 9px; border-radius: 3px; }

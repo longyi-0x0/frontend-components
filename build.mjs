@@ -4,6 +4,7 @@ import { cp } from "node:fs/promises";
 await build({
   entryPoints: {
     index: "index.ts",
+    "activity-timeline": "components/activity-timeline/chart.tsx",
     "ai-kit": "components/ai-kit/chat.ts",
     "ai-translate": "components/ai-translate/translation.ts",
     "clew-graph": "components/clew/graph/index.ts",

@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -83,7 +83,12 @@
       "default": "./dist/system-modeling.js"
     },
     "./system-modeling.css": "./dist/system-modeling.css",
-    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt"
+    "./system-modeling-lucide-license.txt": "./dist/system-modeling-lucide-license.txt",
+    "./activity-timeline": {
+      "types": "./dist/types/components/activity-timeline/chart.d.ts",
+      "default": "./dist/activity-timeline.js"
+    },
+    "./activity-timeline.css": "./dist/activity-timeline.css"
   },
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",
