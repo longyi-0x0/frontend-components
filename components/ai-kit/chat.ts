@@ -303,3 +303,89 @@ export function appendTaskSummary(host: HTMLElement, props: TaskSummaryProps) {
   }
   return root;
 }
+
+type ContextData = { label: string; text: string; retention: "history" | "temporary" };
+type EditorContext = { instructions?: string; data?: ContextData[]; business?: unknown };
+type ContextEditorOptions = {
+  persistent?: boolean;
+  defaults?: EditorContext;
+  tools?: string[];
+  model?: string;
+  onSave(context: { instructions: string; data: ContextData[] }): void | Promise<void>;
+};
+
+export function mountContextEditor(parent: HTMLElement, context: EditorContext,
+  { persistent, defaults = {}, tools = [], model, onSave }: ContextEditorOptions) {
+  const form = append(parent, "form", { className: "ai-kit-context-editor" });
+  append(form, "div", { className: "ai-kit-status", text: persistent ? "持续用于此会话" : "随本轮发送" });
+  const instructions = append(append(form, "label", { text: "附加指令" }), "textarea", { attributes: { rows: "3" } });
+  instructions.value = context.instructions ?? "";
+  const blocks = append(form, "div", { className: "ai-kit-context-blocks" });
+  const add = append(form, "button", { attributes: { type: "button" }, text: "添加资料" });
+  const preview = append(form, "details");
+  append(preview, "summary", { text: "发送内容预览" });
+  const summary = append(preview, "div");
+  const error = append(form, "div", { className: "ai-kit-status", attributes: { role: "alert" } });
+  const save = append(form, "button", { attributes: { type: "submit" }, text: "保存", className: "mod-cta" });
+  const rows = new Set<{ label: HTMLInputElement; text: HTMLTextAreaElement; retention: HTMLSelectElement }>();
+  const defaultRetention = persistent ? "history" : "temporary";
+
+  function refresh() {
+    add.disabled = rows.size >= 8;
+    summary.replaceChildren();
+    if (model) append(summary, "div", { text: "所选模型 · " + model });
+    if (defaults.instructions) append(summary, "div", { text: "会话指令 · 随请求发送" });
+    if (instructions.value) append(summary, "div", { text: "附加指令 · 随请求发送" });
+    if (defaults.business) append(summary, "div", { text: "业务资料 · 由原插件提供" });
+    const data = [...(defaults.data ?? []), ...[...rows].map(row => ({
+      label: row.label.value, retention: row.retention.value,
+    }))];
+    for (const { label, retention } of data) append(summary, "div", {
+      text: (label.trim() || "未命名资料") + " · " + (retention === "history" ? "保留在历史" : "仅本轮使用"),
+    });
+    if (tools.length) append(summary, "div", { text: "按需调用 · " + tools.join("、") });
+    if (!summary.childElementCount) append(summary, "div", { text: "没有附加资料或工具" });
+  }
+
+  function addBlock({ label = "", text = "", retention = defaultRetention }: Partial<ContextData> = {}) {
+    const field = append(blocks, "fieldset");
+    const title = append(append(field, "label", { text: "名称" }), "input", { attributes: { type: "text" } });
+    title.value = label;
+    const body = append(append(field, "label", { text: "正文" }), "textarea", { attributes: { rows: "3" } });
+    body.value = text;
+    const mode = append(append(field, "label", { text: "历史留存" }), "select");
+    append(mode, "option", { attributes: { value: "temporary" }, text: "仅本轮使用" });
+    append(mode, "option", { attributes: { value: "history" }, text: "保留在历史" });
+    mode.value = retention;
+    const row = { label: title, text: body, retention: mode };
+    rows.add(row);
+    append(field, "button", { attributes: { type: "button" }, text: "移除资料" }).onclick = () => {
+      rows.delete(row);
+      field.remove();
+      refresh();
+    };
+    refresh();
+    return title;
+  }
+
+  for (const block of context.data ?? []) addBlock(block);
+  add.onclick = () => addBlock().focus();
+  form.addEventListener("input", refresh);
+  refresh();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (save.disabled) return;
+    save.disabled = true;
+    error.textContent = "";
+    try {
+      await onSave({ instructions: instructions.value,
+        data: [...rows].map(row => ({ label: row.label.value.trim(), text: row.text.value,
+          retention: row.retention.value === "history" ? "history" : "temporary" })),
+      });
+    } catch (cause) {
+      error.textContent = cause instanceof Error ? cause.message : String(cause);
+    } finally {
+      save.disabled = false;
+    }
+  };
+}
