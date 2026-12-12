@@ -102,3 +102,114 @@
     --fd-duration: 0s;
   }
 }
+
+.fd-layer-surface {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.fd-layer-surface .konvajs-content {
+  pointer-events: none;
+}
+
+.fd-layer-slot.is-extracted .fd-layer-surface {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.fd-layer-slot.is-current .fd-layer-plane {
+  border-color: var(--interactive-accent, #5579c2);
+}
+
+.fd-floating-menu {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 7px;
+  border: 1px solid var(--background-modifier-border, #c7d2df);
+  border-radius: 12px;
+  box-shadow: 0 6px 24px #11182725;
+  background: var(--background-primary, #fff);
+  color: var(--text-normal, #243142);
+  transform: translateX(-50%);
+}
+
+.fd-menu-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.fd-menu-actions span {
+  overflow-wrap: anywhere;
+}
+
+.fd-floating-menu[hidden],
+.fd-menu-actions[hidden] {
+  display: none;
+}
+
+.fd-layer-rename {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+}
+
+.fd-floating-menu select,
+.fd-floating-menu input[type="text"] {
+  min-width: 0;
+  max-width: 120px;
+}
+
+.fd-floating-menu input[type="range"] {
+  width: 80px;
+}
+
+.fd-floating-menu :is(button, select, input[type="text"], input[type="color"]) {
+  box-sizing: border-box;
+  height: 30px;
+  border: 1px solid var(--background-modifier-border, #c7d2df);
+  border-radius: 6px;
+  background: var(--background-secondary, #f1f4f8);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.fd-floating-menu :is(button, select, input[type="text"]) {
+  padding: 3px 8px;
+}
+
+.fd-floating-menu button {
+  cursor: pointer;
+}
+
+.fd-floating-menu button[aria-pressed="true"] {
+  border-color: var(--interactive-accent, #5579c2);
+  color: var(--text-accent, #3d5aa2);
+}
+
+.fd-floating-menu button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.fd-floating-menu input[type="color"] {
+  width: 34px;
+  padding: 3px;
+}
