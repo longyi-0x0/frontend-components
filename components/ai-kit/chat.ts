@@ -211,3 +211,95 @@ export function appendChatToolCard(root: HTMLElement, { name, args, status, resu
     renderValue(result.error ? "错误" : "结果", text);
   }
 }
+
+type TaskSummaryData = {
+  status: "completed" | "failed" | "cancelled" | "running";
+  model?: string;
+  durationMs?: number;
+  steps?: Array<{ kind: "request" | "tool"; name: string; status: string; durationMs?: number }>;
+};
+
+export type TaskSummaryProps = {
+  title: string;
+  expanded?: boolean;
+  notice?: string;
+  action?: { text: string; onClick: () => void };
+  onOpen?: () => void;
+  onStep?: (index: number) => void;
+} & (TaskSummaryData | { load: () => Promise<TaskSummaryData> });
+
+const taskStates = new Map([
+  ["completed", "完成"], ["failed", "失败"], ["running", "进行中"],
+  ["cancelled", "已取消"], ["interrupted", "已中断"], ["error", "失败"],
+]);
+
+function elapsed(ms: number) {
+  return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(1) + " 秒";
+}
+
+export function appendTaskSummary(host: HTMLElement, props: TaskSummaryProps) {
+  const root = append(host, "div", { className: "ai-kit-task-summary" });
+  if (props.notice) append(root, "p", { text: props.notice, className: "ai-kit-task-notice" });
+  const details = append(root, "details");
+  const summary = append(details, "summary");
+  append(summary, "span", { text: props.title });
+  const state = append(summary, "span", { className: "ai-kit-task-state" });
+  const body = append(details, "div", { className: "ai-kit-task-steps" });
+
+  function render(data: TaskSummaryData) {
+    body.replaceChildren();
+    state.textContent = taskStates.get(data.status) ?? data.status;
+    state.dataset.state = data.status;
+    const meta = [data.model, data.durationMs == null ? undefined : elapsed(data.durationMs)].filter(Boolean);
+    if (meta.length) append(body, "div", { text: meta.join(" · "), className: "ai-kit-task-meta" });
+    if (!data.steps?.length) {
+      append(body, "div", { text: data.steps ? "尚无执行步骤" : "未记录步骤顺序" });
+      return;
+    }
+    const list = append(body, "ol");
+    data.steps.forEach((step, index) => {
+      const row = append(list, "li");
+      const label = (step.kind === "tool" ? "工具" : "请求") + " · " + step.name;
+      if (props.onStep) {
+        const link = append(row, "button", { text: label, attributes: { type: "button" } });
+        link.onclick = () => props.onStep?.(index);
+      } else append(row, "span", { text: label });
+      const result = append(row, "span", { className: "ai-kit-task-state",
+        text: [taskStates.get(step.status) ?? step.status, step.durationMs == null ? undefined : elapsed(step.durationMs)]
+          .filter(Boolean).join(" · "),
+      });
+      result.dataset.state = step.status;
+    });
+  }
+
+  if ("load" in props) {
+    let loading = false;
+    const load = async () => {
+      if (loading) return;
+      loading = true;
+      body.replaceChildren();
+      append(body, "div", { text: "正在读取步骤…", attributes: { role: "status" } });
+      try {
+        const data = await props.load();
+        render(data);
+        if (data.status !== "running") details.ontoggle = null;
+      } catch {
+        body.replaceChildren();
+        append(body, "span", { text: "未能读取步骤。", attributes: { role: "status" } });
+        append(body, "button", { text: "重试", attributes: { type: "button" } }).onclick = load;
+      } finally {
+        loading = false;
+      }
+    };
+    details.ontoggle = () => { if (details.open) void load(); };
+  } else render(props);
+  details.open = Boolean(props.expanded);
+  if (props.onOpen) {
+    append(details, "button", { text: "打开任务详情", attributes: { type: "button" } }).onclick = props.onOpen;
+  }
+  if (props.action) {
+    const button = append(root, "button", { text: props.action.text, attributes: { type: "button" } });
+    button.onclick = props.action.onClick;
+  }
+  return root;
+}

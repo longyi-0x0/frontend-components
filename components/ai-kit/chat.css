@@ -324,3 +324,104 @@ button.ai-kit-model-button:hover:not(:disabled) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.ai-kit-task-summary {
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ai-kit-task-summary summary {
+  display: list-item;
+  padding: 4px 0;
+  cursor: pointer;
+}
+
+.ai-kit-task-summary summary:hover,
+.ai-kit-task-summary details[open] summary {
+  color: var(--text-normal);
+}
+
+.ai-kit-task-summary summary .ai-kit-task-state {
+  margin-inline-start: 10px;
+}
+
+.ai-kit-task-summary .ai-kit-task-state {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-kit-task-summary [data-state="failed"],
+.ai-kit-task-summary [data-state="error"],
+.ai-kit-task-summary [data-state="interrupted"] {
+  color: var(--text-error);
+}
+
+.ai-kit-task-summary .ai-kit-task-notice {
+  margin: 0 0 6px;
+  border-inline-start: 3px solid var(--color-orange, #c48127);
+  padding-inline-start: 10px;
+  color: var(--text-normal);
+}
+
+.ai-kit-task-steps {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+}
+
+.ai-kit-task-steps ol {
+  margin: 0;
+  padding: 0;
+  counter-reset: task-step;
+}
+
+.ai-kit-task-steps li {
+  display: grid;
+  grid-template-columns: 1.5em minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 0;
+  color: var(--text-normal);
+}
+
+.ai-kit-task-steps li::before {
+  counter-increment: task-step;
+  content: counter(task-step) ".";
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-kit-task-steps li + li,
+.ai-kit-task-meta + ol {
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.ai-kit-task-meta + ol {
+  margin-top: 6px;
+}
+
+.ai-kit-task-summary button {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+  background: transparent;
+  color: var(--text-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ai-kit-task-summary button:hover {
+  text-decoration: underline;
+}
+
+.ai-kit-task-summary > button {
+  margin-top: 4px;
+}
