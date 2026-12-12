@@ -28,7 +28,11 @@ const meta = {
         strokes: [{ tool: "pen", color: "#526ebb", width: 8, points: [280, 520, 450, 280, 580, 420, 760, 280, 920, 520] }],
       },
       { id: "layer-2", name: "第 2 层" },
-      { id: "layer-3", name: "第 3 层" },
+      {
+        id: "layer-3",
+        name: "第 3 层",
+        strokes: [{ tool: "pen", color: "#22856d", width: 8, points: [365, 590, 540, 470, 705, 550, 830, 458] }],
+      },
     ],
   },
   argTypes: { layers: { control: false } },
@@ -57,15 +61,33 @@ export const Stack: Story = {
     await expect(canvas.getByRole("group", { name: "图层管理" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "选择第 3 层" })).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "俯瞰", exact: true }));
-    await expect(plane).toBeVisible();
+    for (const number of [1, 2, 3]) {
+      await expect(canvas.getByRole("group", { name: `第 ${number} 层画布` })).toBeVisible();
+    }
+    await expect(canvas.queryByRole("group", { name: "绘制工具" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "多层", exact: true }));
     await expect(second).toHaveAttribute("aria-pressed", "true");
   },
 };
 
 export const Top: Story = {
-  name: "绘制",
+  name: "俯瞰全部图层",
   args: { initialMode: "top" },
+  play: async ({ canvas, userEvent }) => {
+    const picker = await canvas.findByRole("combobox", { name: "当前图层" });
+    await userEvent.selectOptions(picker, "layer-3");
+    await expect(canvas.getByRole("group", { name: "第 1 层画布" })).toBeVisible();
+    await userEvent.dblClick(canvas.getByRole("button", { name: "选择第 3 层" }));
+    await expect(canvas.getByRole("group", { name: "绘制工具" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "返回俯瞰视角" }));
+    await expect(canvas.getByRole("group", { name: "第 1 层画布" })).toBeVisible();
+    await expect(canvas.getByRole("group", { name: "第 3 层画布" })).toBeVisible();
+  },
+};
+
+export const Detail: Story = {
+  name: "绘制单层",
+  args: { initialMode: "detail" },
 };
 
 export const SingleLayer: Story = {

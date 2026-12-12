@@ -10,7 +10,7 @@ export interface FdLayer {
 }
 
 export interface FdViewState {
-  mode: "stack" | "top" | "tiles";
+  mode: "stack" | "top" | "tiles" | "detail";
   layerId: string;
 }
 
@@ -170,7 +170,7 @@ export function mountFdLayerView(
 
     const target = button("", () => onChange({ mode: overviewMode, layerId: id }));
     target.className = "fd-layer-target";
-    target.addEventListener("dblclick", () => onChange({ mode: "top", layerId: id }));
+    target.addEventListener("dblclick", () => onChange({ mode: "detail", layerId: id }));
 
     const caption = document.createElement("span");
     caption.className = "fd-layer-caption";
@@ -182,27 +182,27 @@ export function mountFdLayerView(
 
   let layers = initialLayers;
   let state: FdViewState = { mode: "stack", layerId: layers[0]?.id ?? "" };
-  let overviewMode: "stack" | "tiles" = "stack";
+  let overviewMode: Exclude<FdViewState["mode"], "detail"> = "stack";
   const entries = new Map<string, ReturnType<typeof createEntry>>();
 
   function update(next: FdViewState) {
     if (next.mode !== state.mode) stage.dataset.previousMode = state.mode;
     state = next;
-    if (state.mode !== "top") overviewMode = state.mode;
-    const top = state.mode === "top";
+    if (state.mode !== "detail") overviewMode = state.mode;
+    const detail = state.mode === "detail";
     const index = layers.findIndex(layer => layer.id === state.layerId);
     const selected = layers[index];
     stage.dataset.mode = state.mode;
-    backdrop.hidden = !top;
-    backdrop.setAttribute("aria-label", overviewMode === "tiles" ? "返回平铺视角" : "返回多层视角");
+    const overviewLabel = { stack: "多层", top: "俯瞰", tiles: "平铺" }[overviewMode];
+    backdrop.hidden = !detail;
+    backdrop.setAttribute("aria-label", `返回${overviewLabel}视角`);
     stackMode.setAttribute("aria-pressed", String(state.mode === "stack"));
-    topMode.setAttribute("aria-pressed", String(top));
+    topMode.setAttribute("aria-pressed", String(state.mode === "top"));
     tilesMode.setAttribute("aria-pressed", String(state.mode === "tiles"));
-    topMode.disabled = !selected;
-    management.hidden = top;
+    management.hidden = detail;
     actions.hidden = false;
     confirmation.hidden = true;
-    tools.hidden = !top;
+    tools.hidden = !detail;
     picker.value = state.layerId;
     name.value = selected?.name ?? "";
     up.disabled = index < 1;
@@ -210,12 +210,13 @@ export function mountFdLayerView(
     remove.disabled = layers.length < 2;
     undo.disabled = !selected?.strokes?.length;
     for (const [id, { slot, drawing, target }] of entries) {
-      const extracted = top && id === state.layerId;
+      const current = id === state.layerId;
+      const extracted = detail && current;
       slot.classList.toggle("is-extracted", extracted);
-      slot.classList.toggle("is-current", !top && id === state.layerId);
-      slot.setAttribute("aria-hidden", String(top && !extracted));
-      target.hidden = top;
-      target.setAttribute("aria-pressed", String(!top && id === state.layerId));
+      slot.classList.toggle("is-current", !detail && current);
+      slot.setAttribute("aria-hidden", String(detail && !extracted));
+      target.hidden = detail || (state.mode === "top" && !current);
+      target.setAttribute("aria-pressed", String(!detail && current));
       drawing.setEditable(extracted);
     }
   }
@@ -275,7 +276,7 @@ export function mountFdLayerView(
   }
 
   stage.addEventListener("keydown", event => {
-    if (event.key !== "Escape" || state.mode !== "top") return;
+    if (event.key !== "Escape" || state.mode !== "detail") return;
     event.preventDefault();
     event.stopPropagation();
     returnToOverview(true);
