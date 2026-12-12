@@ -10,7 +10,7 @@ export interface FdLayer {
 }
 
 export interface FdViewState {
-  mode: "stack" | "top";
+  mode: "stack" | "top" | "tiles";
   layerId: string;
 }
 
@@ -32,20 +32,30 @@ export function mountFdLayerView(
     return element;
   }
 
-  const backdrop = button("", () => returnToStack(document.activeElement === backdrop));
+  const backdrop = button("", () => returnToOverview(document.activeElement === backdrop));
   backdrop.className = "fd-layer-backdrop";
-  backdrop.setAttribute("aria-label", "返回多层视角");
 
   const scene = document.createElement("div");
   scene.className = "fd-layer-scene";
 
+  const menu = document.createElement("div");
+  menu.className = "fd-floating-menu";
+  const modes = document.createElement("div");
+  modes.className = "fd-menu-actions fd-view-modes";
+  modes.setAttribute("role", "group");
+  modes.setAttribute("aria-label", "视角");
+  const stackMode = button("多层", () => onChange({ ...state, mode: "stack" }));
+  const topMode = button("俯瞰", () => onChange({ ...state, mode: "top" }));
+  const tilesMode = button("平铺", () => onChange({ ...state, mode: "tiles" }));
+  modes.append(stackMode, topMode, tilesMode);
+
   const management = document.createElement("div");
-  management.className = "fd-floating-menu";
+  management.className = "fd-menu-actions";
   management.setAttribute("role", "group");
   management.setAttribute("aria-label", "图层管理");
   const picker = document.createElement("select");
   picker.setAttribute("aria-label", "当前图层");
-  picker.addEventListener("change", () => onChange({ mode: "stack", layerId: picker.value }));
+  picker.addEventListener("change", () => onChange({ mode: overviewMode, layerId: picker.value }));
   const renameForm = document.createElement("form");
   renameForm.className = "fd-layer-rename";
   const name = document.createElement("input");
@@ -66,7 +76,7 @@ export function mountFdLayerView(
     do { id = `layer-${++serial}`; } while (layers.some(layer => layer.id === id));
     const layer = { id, name: `新图层 ${serial}` };
     edit([layer, ...layers]);
-    onChange({ mode: "stack", layerId: id });
+    onChange({ mode: overviewMode, layerId: id });
     name.select();
   });
 
@@ -105,16 +115,17 @@ export function mountFdLayerView(
     if (layers.length < 2 || index < 0) return;
     const next = layers.filter((_, layerIndex) => layerIndex !== index);
     edit(next);
-    onChange({ mode: "stack", layerId: next[Math.min(index, next.length - 1)].id });
+    onChange({ mode: overviewMode, layerId: next[Math.min(index, next.length - 1)].id });
     picker.focus();
   });
   confirmation.append(deleteLabel, cancelDelete, confirmDelete);
   actions.append(picker, renameForm, add, up, down, remove);
   management.append(actions, confirmation);
 
-  const brush: FdBrush = { tool: "pen", color: "#202936", width: 8 };
+  const defaultInk = root.closest(".theme-dark") ? "#e5e9f0" : "#202936";
+  const brush: FdBrush = { tool: "pen", color: defaultInk, width: 8 };
   const tools = document.createElement("div");
-  tools.className = "fd-floating-menu";
+  tools.className = "fd-menu-actions";
   tools.setAttribute("role", "group");
   tools.setAttribute("aria-label", "绘制工具");
   function selectTool(tool: FdBrush["tool"]) {
@@ -157,28 +168,37 @@ export function mountFdLayerView(
       editLayer(id, layer => ({ ...layer, strokes: [...(layer.strokes ?? []), stroke] }));
     });
 
-    const target = button("", event => {
-      onChange({ mode: "top", layerId: id });
-      if (event.detail === 0) pen.focus({ preventScroll: true });
-    });
+    const target = button("", () => onChange({ mode: overviewMode, layerId: id }));
     target.className = "fd-layer-target";
+    target.addEventListener("dblclick", () => onChange({ mode: "top", layerId: id }));
 
+    const caption = document.createElement("span");
+    caption.className = "fd-layer-caption";
+    caption.setAttribute("aria-hidden", "true");
     plane.append(surface, target);
-    slot.append(plane);
-    return { slot, plane, drawing, target };
+    slot.append(plane, caption);
+    return { slot, plane, caption, drawing, target };
   }
 
   let layers = initialLayers;
   let state: FdViewState = { mode: "stack", layerId: layers[0]?.id ?? "" };
+  let overviewMode: "stack" | "tiles" = "stack";
   const entries = new Map<string, ReturnType<typeof createEntry>>();
 
   function update(next: FdViewState) {
+    if (next.mode !== state.mode) stage.dataset.previousMode = state.mode;
     state = next;
+    if (state.mode !== "top") overviewMode = state.mode;
     const top = state.mode === "top";
     const index = layers.findIndex(layer => layer.id === state.layerId);
     const selected = layers[index];
     stage.dataset.mode = state.mode;
     backdrop.hidden = !top;
+    backdrop.setAttribute("aria-label", overviewMode === "tiles" ? "返回平铺视角" : "返回多层视角");
+    stackMode.setAttribute("aria-pressed", String(state.mode === "stack"));
+    topMode.setAttribute("aria-pressed", String(top));
+    tilesMode.setAttribute("aria-pressed", String(state.mode === "tiles"));
+    topMode.disabled = !selected;
     management.hidden = top;
     actions.hidden = false;
     confirmation.hidden = true;
@@ -195,6 +215,7 @@ export function mountFdLayerView(
       slot.classList.toggle("is-current", !top && id === state.layerId);
       slot.setAttribute("aria-hidden", String(top && !extracted));
       target.hidden = top;
+      target.setAttribute("aria-pressed", String(!top && id === state.layerId));
       drawing.setEditable(extracted);
     }
   }
@@ -225,14 +246,14 @@ export function mountFdLayerView(
         entry = createEntry(layer.id);
         entries.set(layer.id, entry);
       }
-      const { slot, plane, drawing, target } = entry;
+      const { slot, plane, caption, drawing, target } = entry;
       const depth = layers.length > 1 ? 0.5 - index / (layers.length - 1) : 0;
       slot.style.setProperty("--fd-depth", String(depth));
       plane.setAttribute("aria-label", `${layer.name}画布`);
-      target.setAttribute("aria-label", `俯视${layer.name}`);
+      caption.textContent = layer.name;
+      target.setAttribute("aria-label", `选择${layer.name}`);
       if (scene.children[index] !== slot) scene.insertBefore(slot, scene.children[index] ?? null);
       drawing.setStrokes(layer.strokes);
-      drawing.resize();
     });
     update(state);
   }
@@ -248,8 +269,8 @@ export function mountFdLayerView(
     if (next.some((layer, index) => layer !== layers[index])) edit(next);
   }
 
-  function returnToStack(restoreFocus: boolean) {
-    onChange({ ...state, mode: "stack" });
+  function returnToOverview(restoreFocus: boolean) {
+    onChange({ ...state, mode: overviewMode });
     if (restoreFocus) entries.get(state.layerId)?.target.focus({ preventScroll: true });
   }
 
@@ -257,21 +278,17 @@ export function mountFdLayerView(
     if (event.key !== "Escape" || state.mode !== "top") return;
     event.preventDefault();
     event.stopPropagation();
-    returnToStack(true);
+    returnToOverview(true);
   });
 
-  stage.append(backdrop, scene, management, tools);
+  menu.append(modes, management, tools);
+  stage.append(backdrop, scene, menu);
   root.replaceChildren(stage);
   syncLayers();
-  const observer = new ResizeObserver(() => {
-    for (const { drawing } of entries.values()) drawing.resize();
-  });
-  observer.observe(scene);
 
   return {
     update,
     destroy() {
-      observer.disconnect();
       for (const { drawing } of entries.values()) drawing.destroy();
       stage.remove();
     },

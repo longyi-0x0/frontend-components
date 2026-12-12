@@ -1,32 +1,6 @@
-/*!
-MIT License
-
-Original work Copyright (C) 2011 - 2013 by Eric Rowell (KineticJS)
-Modified work Copyright (C) 2014 - present by Anton Lavrenov (Konva)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-*/
-import Konva from "konva/lib/Core.js";
-import { Line } from "konva/lib/shapes/Line.js";
-
 const WIDTH = 1200;
 const HEIGHT = 900;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 export interface FdBrush {
   tool: "pen" | "eraser";
@@ -39,18 +13,11 @@ export interface FdStroke extends FdBrush {
 }
 
 const EMPTY: readonly FdStroke[] = [];
+let surfaceCount = 0;
 
-function createLine(stroke: FdStroke) {
-  const [x, y] = stroke.points;
-  return new Line({
-    points: stroke.points.length === 2 ? [x, y, x + 0.01, y] : stroke.points,
-    stroke: stroke.color,
-    strokeWidth: stroke.width,
-    lineCap: "round",
-    lineJoin: "round",
-    listening: false,
-    globalCompositeOperation: stroke.tool === "eraser" ? "destination-out" : "source-over",
-  });
+function pathData(points: number[]) {
+  const [x, y] = points;
+  return points.length === 2 ? `M ${x} ${y} l 0.01 0` : `M ${x} ${y} L ${points.slice(2).join(" ")}`;
 }
 
 export function mountDrawing(
@@ -58,25 +25,91 @@ export function mountDrawing(
   getBrush: () => FdBrush,
   onStroke: (stroke: FdStroke) => void,
 ) {
-  const stage = new Konva.Stage({ container: surface, width: 1, height: 1, listening: false });
-  const layer = new Konva.Layer({ listening: false });
-  stage.add(layer);
+  const document = surface.ownerDocument;
+  function element<Tag extends keyof SVGElementTagNameMap>(tag: Tag) {
+    return document.createElementNS(SVG_NS, tag);
+  }
+
+  const svg = element("svg");
+  svg.setAttribute("viewBox", `0 0 ${WIDTH} ${HEIGHT}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  const defs = element("defs");
+  const scene = element("g");
+  svg.append(defs, scene);
+  surface.append(svg);
+  const maskPrefix = `fd-erase-${++surfaceCount}-`;
+  let maskCount = 0;
 
   let editable = false;
-  let rendered: readonly FdStroke[] | undefined;
-  let draft: { pointer: number; stroke: FdStroke; shape: Line } | undefined;
+  let rendered: readonly FdStroke[] = EMPTY;
+  let draft: { pointer: number; stroke: FdStroke; path: SVGPathElement } | undefined;
+
+  function appendStroke(stroke: FdStroke) {
+    const { tool, color, width, points } = stroke;
+    const path = element("path");
+    path.setAttribute("d", pathData(points));
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", tool === "eraser" ? "#000" : color);
+    path.setAttribute("stroke-width", String(width));
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+
+    if (tool === "eraser") {
+      const mask = element("mask");
+      const id = maskPrefix + ++maskCount;
+      mask.id = id;
+      mask.setAttribute("maskUnits", "userSpaceOnUse");
+      mask.setAttribute("x", "0");
+      mask.setAttribute("y", "0");
+      mask.setAttribute("width", String(WIDTH));
+      mask.setAttribute("height", String(HEIGHT));
+
+      const paper = element("rect");
+      paper.setAttribute("width", String(WIDTH));
+      paper.setAttribute("height", String(HEIGHT));
+      paper.setAttribute("fill", "#fff");
+      mask.append(paper, path);
+      defs.append(mask);
+
+      // An eraser affects the ink already on the layer. Later strokes sit outside this group.
+      const priorInk = element("g");
+      priorInk.setAttribute("mask", `url(#${id})`);
+      priorInk.append(...scene.children);
+      scene.append(priorInk);
+    } else {
+      scene.append(path);
+    }
+    return path;
+  }
+
+  function redraw() {
+    defs.replaceChildren();
+    scene.replaceChildren();
+    maskCount = 0;
+    for (const stroke of rendered) appendStroke(stroke);
+  }
+
+  function releaseDraft() {
+    if (!draft) return false;
+    const { pointer } = draft;
+    draft = undefined;
+    if (surface.hasPointerCapture(pointer)) surface.releasePointerCapture(pointer);
+    return true;
+  }
 
   function setStrokes(strokes: readonly FdStroke[] = EMPTY) {
     if (rendered === strokes) return;
-    cancel();
-    let index = 0;
-    while (rendered && index < rendered.length && index < strokes.length && rendered[index] === strokes[index]) {
-      index++;
-    }
-    for (const shape of layer.getChildren().slice(index)) shape.destroy();
-    for (const stroke of strokes.slice(index)) layer.add(createLine(stroke));
+    const interrupted = releaseDraft();
+    const appended = !interrupted && rendered.length <= strokes.length &&
+      rendered.every((stroke, index) => stroke === strokes[index]);
+    const added = strokes.slice(rendered.length);
     rendered = strokes;
-    layer.batchDraw();
+    if (appended) {
+      for (const stroke of added) appendStroke(stroke);
+    } else {
+      redraw();
+    }
   }
 
   function point(event: PointerEvent, bounds: DOMRect) {
@@ -86,49 +119,41 @@ export function mountDrawing(
     ];
   }
 
-  function cancel() {
-    if (!draft) return;
-    const { pointer, shape } = draft;
-    draft = undefined;
-    shape.destroy();
-    if (surface.hasPointerCapture(pointer)) surface.releasePointerCapture(pointer);
-  }
-
   function append(event: PointerEvent) {
     if (!draft || draft.pointer !== event.pointerId) return;
     const bounds = surface.getBoundingClientRect();
     const { points } = draft.stroke;
-    for (const sample of event.getCoalescedEvents?.() || []) {
+    const startLength = points.length;
+    for (const sample of [...(event.getCoalescedEvents?.() ?? []), event]) {
       const [x, y] = point(sample, bounds);
       if (points.at(-2) !== x || points.at(-1) !== y) points.push(x, y);
     }
-    const [x, y] = point(event, bounds);
-    if (points.at(-2) !== x || points.at(-1) !== y) points.push(x, y);
-    if (points.length > 2) draft.shape.points(points);
+    if (points.length !== startLength) draft.path.setAttribute("d", pathData(points));
   }
 
   surface.addEventListener("pointerdown", event => {
     if (!editable || draft || event.button !== 0) return;
     const bounds = surface.getBoundingClientRect();
-    if (Math.abs(bounds.width - surface.clientWidth) > 1 ||
+    if (!bounds.width || !bounds.height ||
+        Math.abs(bounds.width - surface.clientWidth) > 1 ||
         Math.abs(bounds.height - surface.clientHeight) > 1) return;
 
     const stroke = { ...getBrush(), points: point(event, bounds) };
-    const shape = createLine(stroke);
     surface.setPointerCapture(event.pointerId);
-    draft = { pointer: event.pointerId, stroke, shape };
-    layer.add(shape);
+    draft = { pointer: event.pointerId, stroke, path: appendStroke(stroke) };
   });
   surface.addEventListener("pointermove", append);
   surface.addEventListener("pointerup", event => {
     if (!draft || event.pointerId !== draft.pointer) return;
     append(event);
     const { stroke } = draft;
-    cancel();
+    releaseDraft();
+    // The preview already contains the stroke. Keep it when the document echoes the edit.
+    rendered = [...rendered, stroke];
     onStroke(stroke);
   });
   function cancelPointer(event: PointerEvent) {
-    if (draft?.pointer === event.pointerId) cancel();
+    if (draft?.pointer === event.pointerId && releaseDraft()) redraw();
   }
   surface.addEventListener("pointercancel", cancelPointer);
   surface.addEventListener("lostpointercapture", cancelPointer);
@@ -137,17 +162,11 @@ export function mountDrawing(
     setStrokes,
     setEditable(next: boolean) {
       editable = next;
-      if (!editable) cancel();
-    },
-    resize() {
-      const { clientWidth: width, clientHeight: height } = surface;
-      if (!width || !height || (width === stage.width() && height === stage.height())) return;
-      layer.scale({ x: width / WIDTH, y: height / HEIGHT });
-      stage.size({ width, height });
+      if (!editable && releaseDraft()) redraw();
     },
     destroy() {
-      cancel();
-      stage.destroy();
+      releaseDraft();
+      svg.remove();
     },
   };
 }

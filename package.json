@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -121,7 +121,6 @@
     "@types/react-dom": "^19.0.0",
     "@types/three": "0.185.1",
     "esbuild": "^0.25.12",
-    "konva": "10.14.0",
     "lucide-react": "1.89.0",
     "react": "19.0.0",
     "react-dom": "19.0.0",

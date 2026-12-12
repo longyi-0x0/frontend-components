@@ -55,7 +55,7 @@
   inset: 0;
   border: 1px solid var(--background-modifier-border-hover, #a4b2c5);
   border-radius: 5px;
-  background: var(--background-primary, #fff);
+  background: transparent;
   box-shadow: 0 6px 14px #11182720;
   transform: rotateX(var(--fd-tilt)) rotateZ(var(--fd-rotation))
     translateZ(calc(var(--fd-depth) * min(43cqh, 43cqw, 240px)));
@@ -110,8 +110,16 @@
   border-radius: inherit;
 }
 
-.fd-layer-surface .konvajs-content {
+.fd-layer-surface svg {
+  display: block;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
+}
+
+.fd-layer-target {
+  touch-action: manipulation;
+  user-select: none;
 }
 
 .fd-layer-slot.is-extracted .fd-layer-surface {
@@ -157,7 +165,10 @@
   overflow-wrap: anywhere;
 }
 
-.fd-floating-menu[hidden],
+.fd-view-modes {
+  flex-wrap: nowrap;
+}
+
 .fd-menu-actions[hidden] {
   display: none;
 }
@@ -212,4 +223,69 @@
 .fd-floating-menu input[type="color"] {
   width: 34px;
   padding: 3px;
+}
+
+.fd-layer-caption {
+  display: none;
+}
+
+.fd-layer-view[data-mode="tiles"] {
+  grid-template-rows: auto minmax(0, 1fr);
+  place-items: stretch;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-floating-menu {
+  position: relative;
+  grid-row: 1;
+  justify-self: center;
+  top: auto;
+  left: auto;
+  margin: 12px 0 4px;
+  transform: none;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-layer-scene {
+  display: grid;
+  grid-row: 2;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 236px), 1fr));
+  align-content: start;
+  align-items: start;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+  aspect-ratio: auto;
+  transform: none;
+  pointer-events: auto;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-layer-slot,
+.fd-layer-view[data-mode="tiles"] .fd-layer-plane {
+  position: relative;
+  inset: auto;
+  transform: none;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-layer-slot {
+  width: min(100%, 420px);
+  justify-self: center;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-layer-plane {
+  aspect-ratio: 4 / 3;
+}
+
+.fd-layer-view[data-mode="tiles"] .fd-layer-caption {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-normal, #243142);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.fd-layer-view:is([data-mode="tiles"], [data-previous-mode="tiles"])
+  :is(.fd-layer-scene, .fd-layer-slot, .fd-layer-plane) {
+  transition: none;
 }

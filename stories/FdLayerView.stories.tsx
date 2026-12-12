@@ -40,8 +40,11 @@ type Story = StoryObj<typeof meta>;
 export const Stack: Story = {
   name: "抽出图层再插回",
   play: async ({ canvas, userEvent }) => {
-    const second = await canvas.findByRole("button", { name: "俯视第 2 层" });
+    const second = await canvas.findByRole("button", { name: "选择第 2 层" });
     await userEvent.click(second);
+    await expect(second).toHaveAttribute("aria-pressed", "true");
+    await expect(canvas.getByRole("button", { name: "多层", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.dblClick(second);
     const backdrop = canvas.getByRole("button", { name: "返回多层视角" });
     const plane = canvas.getByRole("group", { name: "第 2 层画布" });
     await expect(backdrop).toBeVisible();
@@ -52,7 +55,11 @@ export const Stack: Story = {
     await userEvent.click(backdrop);
     await expect(second).toBeVisible();
     await expect(canvas.getByRole("group", { name: "图层管理" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "俯视第 3 层" })).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "选择第 3 层" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "俯瞰", exact: true }));
+    await expect(plane).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "多层", exact: true }));
+    await expect(second).toHaveAttribute("aria-pressed", "true");
   },
 };
 
@@ -83,5 +90,22 @@ export const Manage: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "删除", exact: true }));
     await userEvent.click(canvas.getByRole("button", { name: "确认删除" }));
     await expect(canvas.queryByRole("option", { name: "草图" })).not.toBeInTheDocument();
+  },
+};
+
+export const Tiles: Story = {
+  name: "平铺全部图层",
+  args: { initialMode: "tiles" },
+  play: async ({ canvas, userEvent }) => {
+    const tiles = await canvas.findByRole("button", { name: "平铺", exact: true });
+    const second = canvas.getByRole("button", { name: "选择第 2 层" });
+    await expect(tiles).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(second);
+    await expect(tiles).toHaveAttribute("aria-pressed", "true");
+    await userEvent.dblClick(second);
+    await expect(canvas.getByRole("group", { name: "绘制工具" })).toBeVisible();
+    await userEvent.click(canvas.getByRole("button", { name: "返回平铺视角" }));
+    await expect(tiles).toHaveAttribute("aria-pressed", "true");
+    await expect(second).toHaveAttribute("aria-pressed", "true");
   },
 };
