@@ -10,6 +10,7 @@ await build({
     "clew-graph": "components/clew/graph/index.ts",
     "clew-outline": "components/clew/outline/outline.ts",
     "clew-practice-form": "components/clew/practice-form.css",
+    "fd-view": "components/fd-view/layer-view.ts",
     "hidden-folders": "components/hidden-folders/tree.ts",
     "html-files": "components/html-files/html-files.ts",
     "link-files": "components/link-files/links.ts",

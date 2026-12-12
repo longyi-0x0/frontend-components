@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -43,6 +43,11 @@
     },
     "./clew-outline.css": "./dist/clew-outline.css",
     "./clew-practice-form.css": "./dist/clew-practice-form.css",
+    "./fd-view": {
+      "types": "./dist/types/components/fd-view/layer-view.d.ts",
+      "default": "./dist/fd-view.js"
+    },
+    "./fd-view.css": "./dist/fd-view.css",
     "./hidden-folders": {
       "types": "./dist/types/components/hidden-folders/tree.d.ts",
       "default": "./dist/hidden-folders.js"
