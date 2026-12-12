@@ -1,20 +1,15 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 import { mountFdLayerView, type FdLayer, type FdViewState } from "../components/fd-view/layer-view";
 
 function FdLayerView({ layers, initialMode }: { layers: FdLayer[]; initialMode: FdViewState["mode"] }) {
   const root = useRef<HTMLDivElement>(null);
-  const view = useRef<ReturnType<typeof mountFdLayerView> | null>(null);
-  const [state, setState] = useState<FdViewState>({ mode: initialMode, layerId: layers[0].id });
-
   useLayoutEffect(() => {
     if (!root.current) return;
-    view.current = mountFdLayerView(root.current, layers, setState);
-    setState({ mode: initialMode, layerId: layers[0].id });
+    const view = mountFdLayerView(root.current, layers, state => view.update(state));
+    view.update({ mode: initialMode, layerId: layers[0].id });
   }, [layers, initialMode]);
-
-  useLayoutEffect(() => view.current?.update(state), [state]);
 
   return <div ref={root} style={{ height: "min(620px, 85vh)" }} />;
 }
@@ -38,19 +33,19 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Stack: Story = {
-  name: "多层切换到俯视",
+  name: "抽出图层再插回",
   play: async ({ canvas, userEvent }) => {
-    const stack = await canvas.findByRole("button", { name: "多层" });
-    const top = canvas.getByRole("button", { name: "俯视" });
-    const second = canvas.getByRole("button", { name: "第 2 层" });
-    await expect(stack).toHaveAttribute("aria-pressed", "true");
+    const second = await canvas.findByRole("button", { name: "俯视第 2 层" });
     await userEvent.click(second);
-    await expect(top).toHaveAttribute("aria-pressed", "true");
-    await expect(second).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(stack);
-    await expect(stack).toHaveAttribute("aria-pressed", "true");
-    await userEvent.click(top);
-    await expect(second).toHaveAttribute("aria-pressed", "true");
+    const backdrop = canvas.getByRole("button", { name: "返回多层视角" });
+    const plane = canvas.getByRole("group", { name: "第 2 层画布" });
+    await expect(backdrop).toBeVisible();
+    await expect(canvas.queryByRole("group", { name: "第 1 层画布" })).not.toBeInTheDocument();
+    await userEvent.click(plane);
+    await expect(backdrop).toBeVisible();
+    await userEvent.click(backdrop);
+    await expect(second).toBeVisible();
+    await expect(canvas.getByRole("button", { name: "俯视第 3 层" })).toBeVisible();
   },
 };
 
