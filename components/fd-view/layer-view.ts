@@ -250,3 +250,5 @@ export function mountFdLayerView(
     },
   };
 }
+
+export { mountFdReferences, type FdDefinition, type FdReference } from "./references";
