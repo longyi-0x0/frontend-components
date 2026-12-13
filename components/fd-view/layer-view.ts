@@ -1,12 +1,8 @@
 import "./layer-view.css";
-import { mountDrawing, type FdBrush, type FdStroke } from "./drawing";
-
-export type { FdStroke } from "./drawing";
 
 export interface FdLayer {
   id: string;
   name: string;
-  strokes?: readonly FdStroke[];
 }
 
 export interface FdViewState {
@@ -100,7 +96,7 @@ export function mountFdLayerView(
   const remove = button("删除", () => {
     const layer = layers.find(item => item.id === state.layerId);
     if (layers.length < 2 || !layer) return;
-    deleteLabel.textContent = `删除「${layer.name}」及其笔迹？`;
+    deleteLabel.textContent = `删除「${layer.name}」？`;
     actions.hidden = true;
     confirmation.hidden = false;
     cancelDelete.focus();
@@ -122,38 +118,6 @@ export function mountFdLayerView(
   actions.append(picker, renameForm, add, up, down, remove);
   management.append(actions, confirmation);
 
-  const defaultInk = root.closest(".theme-dark") ? "#e5e9f0" : "#202936";
-  const brush: FdBrush = { tool: "pen", color: defaultInk, width: 8 };
-  const tools = document.createElement("div");
-  tools.className = "fd-menu-actions";
-  tools.setAttribute("role", "group");
-  tools.setAttribute("aria-label", "绘制工具");
-  function selectTool(tool: FdBrush["tool"]) {
-    brush.tool = tool;
-    pen.setAttribute("aria-pressed", String(tool === "pen"));
-    eraser.setAttribute("aria-pressed", String(tool === "eraser"));
-    color.disabled = tool === "eraser";
-  }
-  const pen = button("画笔", () => selectTool("pen"));
-  const eraser = button("橡皮", () => selectTool("eraser"));
-  const color = document.createElement("input");
-  color.type = "color";
-  color.value = brush.color;
-  color.setAttribute("aria-label", "画笔颜色");
-  color.addEventListener("input", () => { brush.color = color.value; });
-  const width = document.createElement("input");
-  width.type = "range";
-  width.min = "1";
-  width.max = "60";
-  width.value = String(brush.width);
-  width.setAttribute("aria-label", "笔触粗细");
-  width.addEventListener("input", () => { brush.width = width.valueAsNumber; });
-  const undo = button("撤销", () => {
-    editLayer(state.layerId, layer => ({ ...layer, strokes: layer.strokes?.slice(0, -1) }));
-  });
-  tools.append(pen, eraser, color, width, undo);
-  selectTool("pen");
-
   function createEntry(id: string) {
     const slot = document.createElement("div");
     slot.className = "fd-layer-slot";
@@ -164,9 +128,6 @@ export function mountFdLayerView(
 
     const surface = document.createElement("div");
     surface.className = "fd-layer-surface";
-    const drawing = mountDrawing(surface, () => brush, stroke => {
-      editLayer(id, layer => ({ ...layer, strokes: [...(layer.strokes ?? []), stroke] }));
-    });
 
     const target = button("", () => onChange({ mode: overviewMode, layerId: id }));
     target.className = "fd-layer-target";
@@ -177,7 +138,7 @@ export function mountFdLayerView(
     caption.setAttribute("aria-hidden", "true");
     plane.append(surface, target);
     slot.append(plane, caption);
-    return { slot, plane, caption, drawing, target };
+    return { slot, plane, caption, target };
   }
 
   let layers = initialLayers;
@@ -202,14 +163,12 @@ export function mountFdLayerView(
     management.hidden = detail;
     actions.hidden = false;
     confirmation.hidden = true;
-    tools.hidden = !detail;
     picker.value = state.layerId;
     name.value = selected?.name ?? "";
     up.disabled = index < 1;
     down.disabled = index < 0 || index === layers.length - 1;
     remove.disabled = layers.length < 2;
-    undo.disabled = !selected?.strokes?.length;
-    for (const [id, { slot, drawing, target }] of entries) {
+    for (const [id, { slot, target }] of entries) {
       const current = id === state.layerId;
       const extracted = detail && current;
       slot.classList.toggle("is-extracted", extracted);
@@ -217,7 +176,6 @@ export function mountFdLayerView(
       slot.setAttribute("aria-hidden", String(detail && !extracted));
       target.hidden = detail || (state.mode === "top" && !current);
       target.setAttribute("aria-pressed", String(!detail && current));
-      drawing.setEditable(extracted);
     }
   }
 
@@ -225,7 +183,6 @@ export function mountFdLayerView(
     const ids = new Set(layers.map(layer => layer.id));
     for (const [id, entry] of entries) {
       if (ids.has(id)) continue;
-      entry.drawing.destroy();
       entry.slot.remove();
       entries.delete(id);
     }
@@ -247,14 +204,13 @@ export function mountFdLayerView(
         entry = createEntry(layer.id);
         entries.set(layer.id, entry);
       }
-      const { slot, plane, caption, drawing, target } = entry;
+      const { slot, plane, caption, target } = entry;
       const depth = layers.length > 1 ? 0.5 - index / (layers.length - 1) : 0;
       slot.style.setProperty("--fd-depth", String(depth));
       plane.setAttribute("aria-label", `${layer.name}画布`);
       caption.textContent = layer.name;
       target.setAttribute("aria-label", `选择${layer.name}`);
       if (scene.children[index] !== slot) scene.insertBefore(slot, scene.children[index] ?? null);
-      drawing.setStrokes(layer.strokes);
     });
     update(state);
   }
@@ -282,7 +238,7 @@ export function mountFdLayerView(
     returnToOverview(true);
   });
 
-  menu.append(modes, management, tools);
+  menu.append(modes, management);
   stage.append(backdrop, scene, menu);
   root.replaceChildren(stage);
   syncLayers();
@@ -290,7 +246,6 @@ export function mountFdLayerView(
   return {
     update,
     destroy() {
-      for (const { drawing } of entries.values()) drawing.destroy();
       stage.remove();
     },
   };

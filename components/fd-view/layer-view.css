@@ -125,10 +125,6 @@
   user-select: none;
 }
 
-.fd-layer-slot.is-extracted .fd-layer-surface {
-  touch-action: none;
-  cursor: crosshair;
-}
 
 .fd-layer-slot.is-current .fd-layer-plane {
   border-color: var(--interactive-accent, #5579c2);
@@ -195,11 +191,7 @@
   max-width: 120px;
 }
 
-.fd-floating-menu input[type="range"] {
-  width: 80px;
-}
-
-.fd-floating-menu :is(button, select, input[type="text"], input[type="color"]) {
+.fd-floating-menu :is(button, select, input[type="text"]) {
   box-sizing: border-box;
   height: 30px;
   border: 1px solid var(--background-modifier-border, #c7d2df);
@@ -226,11 +218,6 @@
 .fd-floating-menu button:disabled {
   opacity: .45;
   cursor: default;
-}
-
-.fd-floating-menu input[type="color"] {
-  width: 34px;
-  padding: 3px;
 }
 
 .fd-layer-caption {
