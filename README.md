@@ -26,6 +26,10 @@ import "@lonyi/frontend-components/styles.css";
 
 组件包以 ESM 提供 JavaScript、类型和 CSS。Obsidian 插件的构建应将组件和 React 打进 `main.js`，并合入部署用的 `styles.css`。
 
+### 对话轮次导航
+
+从包入口导入 `ConversationTurnNavigator`，并加载 `@lonyi/frontend-components/styles.css`。按对话顺序传入 `items`，每项包含 `id`、`title` 和可选的 `summary`。用 `currentId` 指定当前轮次，用 `visibleIds` 标记可见轮次。鼠标停留或键盘聚焦时显示预览，点击或按 Enter 时通过 `onSelect(id)` 通知调用方定位。将导航放在内容左侧，并给预览留出空间。可通过 `--turn-preview-max-width` 按容器调整预览宽度。 [交互场景](https://longyi-0x0.github.io/frontend-components/?path=/story/conversation-turn-navigator--default)
+
 ### 系统建模画布
 
 从包入口导入 `SystemModelingCanvas`，在有明确高度的容器中通过 `model` 和 `layouts` 渲染图形。模型参数存放在 `model.parameters`。用 `view` 指定要素关系图 `structure` 或变量图 `variables`，用 `zoom` 设置适应比例的倍数，用 `selection` 设置选中项。交互变化通过 `onSelectionChange` 和 `onLayoutsChange` 返回。也可以传入 `initialLayouts`，由组件保存拖动后的布局。Storybook 的参数在预览区外通过 Controls 配置。 [数据类型](components/system-modeling/model.ts) · [工单模型示例](stories/service-desk-modeling-fixture.ts)
