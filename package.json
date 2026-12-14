@@ -1,6 +1,6 @@
 {
   "name": "@lonyi/frontend-components",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "Reusable React components for Obsidian plugins",
   "type": "module",
   "repository": {
@@ -93,7 +93,12 @@
       "types": "./dist/types/components/activity-timeline/chart.d.ts",
       "default": "./dist/activity-timeline.js"
     },
-    "./activity-timeline.css": "./dist/activity-timeline.css"
+    "./activity-timeline.css": "./dist/activity-timeline.css",
+    "./file-inbox": {
+      "types": "./dist/types/components/file-inbox/panel.d.ts",
+      "default": "./dist/file-inbox.js"
+    },
+    "./file-inbox.css": "./dist/file-inbox.css"
   },
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",

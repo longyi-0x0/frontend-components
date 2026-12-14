@@ -11,6 +11,7 @@ await build({
     "clew-outline": "components/clew/outline/outline.ts",
     "clew-practice-form": "components/clew/practice-form.css",
     "fd-view": "components/fd-view/layer-view.ts",
+    "file-inbox": "components/file-inbox/panel.ts",
     "hidden-folders": "components/hidden-folders/tree.ts",
     "html-files": "components/html-files/html-files.ts",
     "link-files": "components/link-files/links.ts",
