@@ -24,7 +24,12 @@ const meta = {
       }} onEdit={(_, candidate) => {
         const model = candidate.model as SystemModel;
         update({ model, layouts: reconcileModelingLayouts(model, candidate.layouts) });
-      }} onLayoutsChange={layouts => update({ ...current, layouts })} />
+      }} onLayoutsChange={layouts => update({ ...current, layouts })}
+        onDeleteStructure={args.onDeleteStructure && (target => {
+          const collection = target.type === "entity" ? "entities" : "connections";
+          const model = { ...current.model, [collection]: current.model[collection].filter(item => item.id !== target.id) };
+          update({ model, layouts: reconcileModelingLayouts(model, current.layouts) });
+        })} />
     </div>;
   }
 } satisfies Meta<typeof SystemModelingEditor>;
@@ -33,3 +38,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const Reservoir: Story = { name: "编辑水库供水系统" };
 export const Empty: Story = { name: "从空白建模", args: { model: emptyModel, layouts: { structure: { nodes: {} }, variables: { nodes: {} } } } };
+export const QuickDelete: Story = {
+  name: "从选中项工具条删除实体",
+  args: { model: { ...emptyModel, entities: reservoirModel.entities.slice(0, 1) }, onDeleteStructure: () => {} },
+};

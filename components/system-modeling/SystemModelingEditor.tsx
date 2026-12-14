@@ -106,11 +106,12 @@ export type SystemModelingEditorProps = {
   layouts: ModelingLayouts;
   onEdit: (edit: ModelingEdit, candidate: { model: unknown; layouts: ModelingLayouts }) => void;
   onLayoutsChange: (layouts: ModelingLayouts) => void;
+  onDeleteStructure?: (selection: StructureOwner) => void;
   history?: { undo?: () => void; redo?: () => void };
   saveStatus?: string;
 };
 
-export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, history, saveStatus }: SystemModelingEditorProps) {
+export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, onDeleteStructure, history, saveStatus }: SystemModelingEditorProps) {
   const [view, setView] = useState<ModelingView>("structure");
   const [selection, setSelection] = useState<ModelingSelection | null>(null);
   const [lastOwner, setLastOwner] = useState<StructureOwner>();
@@ -326,6 +327,8 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
               {quickLink && <button type="button" onClick={() => {
                 chooseTool(quickLink); setFrom(graphSelection.id);
               }}>连线</button>}
+              {onDeleteStructure && (graphSelection.type === "entity" || graphSelection.type === "connection") &&
+                <button type="button" className="sme-delete" onClick={() => onDeleteStructure(graphSelection)}>删除</button>}
             </div>}
           </div> : undefined }} />
       <div className="sme-tools sme-surface" role="group" aria-label="画板工具">
