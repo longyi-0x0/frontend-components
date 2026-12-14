@@ -148,7 +148,7 @@ function TaskPreview({ scenario, loadFileTask = loadExampleFileTask }: {
 }
 
 const meta = {
-  title: "AI Kit/任务详情",
+  title: "重型组件/交互面板/任务详情面板",
   id: "ai-kit-task",
   component: TaskPreview,
   args: { scenario: "file" },

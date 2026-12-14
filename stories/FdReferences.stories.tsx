@@ -22,7 +22,7 @@ const references = [site("App","Sidebar","left"),site("App","Editor","right",260
   site("Editor","Button","save"),site("Editor","Button","cancel",260),
   site("Sidebar","Button","new")];
 const meta = {
-  id: "fd-references", title: "FD 图层/Region 引用关系", component: References,
+  id: "fd-references", title: "重型组件/图谱与画布/Region 引用图", component: References,
   args: { definitions, references, onOpen: fn() },
 } satisfies Meta<typeof References>;
 export default meta;

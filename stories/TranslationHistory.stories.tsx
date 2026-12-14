@@ -43,7 +43,7 @@ function TranslationHistoryPreview({
 
 const meta = {
   id: "ai-translate-history",
-  title: "AI 翻译/历史列表",
+  title: "基础组件/翻译历史列表",
   component: TranslationHistoryPreview,
   args: {
     loading: false,

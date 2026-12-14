@@ -43,7 +43,7 @@ function Preview({ width, canDrop, files, transfers, onFiles }: {
 
 const meta = {
   id: "file-inbox",
-  title: "文件中转站/浏览和收发文件",
+  title: "重型组件/交互面板/文件收发面板",
   component: Preview,
   args: { width: 852, canDrop: true, files: samples, transfers: [], onFiles: fn() }
 } satisfies Meta<typeof Preview>;

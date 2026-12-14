@@ -4,7 +4,7 @@ import { reconcileModelingLayouts, SystemModelingEditor, type ModelingLayouts, t
 import { emptyModel, reservoirLayouts, reservoirModel } from "./system-modeling-fixture";
 
 const meta = {
-  title: "建模/系统模型编辑器",
+  title: "重型组件/图谱与画布/系统模型编辑器",
   id: "system-modeling-editor",
   component: SystemModelingEditor,
   parameters: { layout: "fullscreen" },

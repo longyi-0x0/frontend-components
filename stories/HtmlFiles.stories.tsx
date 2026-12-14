@@ -23,7 +23,7 @@ function HtmlFiles({ source, mode, onEdit, onCreate, onError }: {
 
 const meta = {
   id: "html-files",
-  title: "HTML 文件/新建与源码编辑",
+  title: "重型组件/编辑器与表格/HTML 源码编辑器",
   component: HtmlFiles,
   args: {
     source: "<!doctype html>\r\n<h1>项目预览</h1>\r\n",

@@ -63,7 +63,7 @@ function ClewOutlinePreview({ status, onCreate, onOpenTopic }: PreviewProps) {
 
 const meta = {
   id: "clew-course-outline",
-  title: "Clew/课程侧栏",
+  title: "布局/课程目录侧栏",
   component: ClewOutlinePreview,
   parameters: { layout: "centered" },
   args: { status: "ready", onCreate: fn(), onOpenTopic: fn<(id: string) => void>() }

@@ -161,7 +161,7 @@ function ChatPreview({ scenario }: { scenario: Scenario }) {
 }
 
 const meta = {
-  title: "AI Kit/聊天",
+  title: "重型组件/交互面板/聊天面板",
   id: "ai-kit-chat",
   component: ChatPreview,
   args: { scenario: "suggestions" },

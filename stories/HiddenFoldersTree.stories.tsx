@@ -50,7 +50,7 @@ function HiddenFoldersPreview({
 
 const meta = {
   id: "hidden-folders-tree",
-  title: "隐藏文件夹/文件夹列表",
+  title: "基础组件/隐藏文件夹树",
   component: HiddenFoldersPreview,
   args: { empty: false, onOpen: fn(), onRestore: fn() }
 } satisfies Meta<typeof HiddenFoldersPreview>;

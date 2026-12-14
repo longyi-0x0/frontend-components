@@ -21,7 +21,7 @@ function ContextEditor({ persistent, onSave }: { persistent: boolean; onSave: Re
   return <div ref={host} style={{ width: "min(100%, 330px)", padding: 16, display: "grid", gap: 8 }} />;
 }
 
-const meta = { title: "AI Kit/Context", component: ContextEditor, args: { persistent: false, onSave: fn() } } satisfies Meta<typeof ContextEditor>;
+const meta = { id: "ai-kit-context", title: "基础组件/对话上下文编辑表单", component: ContextEditor, args: { persistent: false, onSave: fn() } } satisfies Meta<typeof ContextEditor>;
 export default meta;
 type Story = StoryObj<typeof meta>;
 

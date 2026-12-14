@@ -17,7 +17,7 @@ function FdLayerView({ layers, initialMode }: { layers: FdLayer[]; initialMode: 
 
 const meta = {
   id: "fd-layer-view",
-  title: "FD 图层/视角切换",
+  title: "重型组件/图谱与画布/多图层画布",
   component: FdLayerView,
   args: {
     initialMode: "stack",

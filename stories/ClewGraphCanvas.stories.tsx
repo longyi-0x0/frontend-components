@@ -19,7 +19,7 @@ function GraphCanvasPreview({ themeMode, selected }: { themeMode: GraphCanvasThe
 
 const meta = {
   id: "clew-graph-2d",
-  title: "Clew/2D 图谱画板",
+  title: "重型组件/图谱与画布/2D 学习图谱",
   component: GraphCanvasPreview,
   args: { themeMode: "dark", selected: false },
   parameters: { controls: { include: ["themeMode"] } }

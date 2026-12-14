@@ -50,7 +50,7 @@ function ManualSortPreview({ empty, onMove }: {
 
 const meta = {
   id: "manual-sort-tree",
-  title: "手动排序文件树/文件树",
+  title: "基础组件/可排序文件树",
   component: ManualSortPreview,
   args: { empty: false, onMove: fn() }
 } satisfies Meta<typeof ManualSortPreview>;

@@ -14,7 +14,7 @@ function PluginManager(props: Props) {
 }
 const meta = {
   id: "plugin-catalog",
-  title: "本地插件管理器/插件目录",
+  title: "重型组件/交互面板/插件目录面板",
   component: PluginManager,
   args: {
     commit: "9f45d210cc478131c221",

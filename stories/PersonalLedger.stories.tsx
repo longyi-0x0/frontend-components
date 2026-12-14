@@ -59,7 +59,7 @@ function LedgerExample({ view, onAction }: { view: "transactions" | "empty" | "n
 
 const meta = {
   id: "personal-ledger",
-  title: "个人账本/流水表与导航",
+  title: "重型组件/编辑器与表格/账本流水表与导航",
   component: LedgerExample,
   args: { onAction: fn(), view: "transactions" }
 } satisfies Meta<typeof LedgerExample>;

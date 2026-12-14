@@ -3,7 +3,7 @@ import { EditableTable } from "../index";
 
 const meta = {
   id: "editable-table",
-  title: "重型组件/可编辑数据表格",
+  title: "重型组件/编辑器与表格/可编辑数据表格",
   component: EditableTable,
   args: {
     columns: [{ key: "name", label: "项目", editable: true }, { key: "owner", label: "负责人" }],

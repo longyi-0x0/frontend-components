@@ -55,7 +55,7 @@ function LinkFilesPreview({ scenario }: { scenario: Scenario }) {
 
 const meta = {
   id: "link-files",
-  title: "链接文件/链接列表和编辑器",
+  title: "重型组件/编辑器与表格/链接列表与编辑器",
   component: LinkFilesPreview,
   args: { scenario: "create" },
 } satisfies Meta<typeof LinkFilesPreview>;

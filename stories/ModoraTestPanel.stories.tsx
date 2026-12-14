@@ -82,7 +82,7 @@ function ModoraTestPreview({ mode }: { mode: "ready" | "streaming" | "image" | "
 
 const meta = {
   id: "modora-test-panel",
-  title: "AI Kit 测试台/请求与结果",
+  title: "重型组件/交互面板/模型请求调试面板",
   component: ModoraTestPreview,
   args: { mode: "ready" }
 } satisfies Meta<typeof ModoraTestPreview>;

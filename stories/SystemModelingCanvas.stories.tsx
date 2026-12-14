@@ -7,7 +7,7 @@ import { denseReservoirLayouts, denseReservoirModel, emptyModel, reservoirLayout
 
 const meta = {
   id: "system-modeling-canvas",
-  title: "建模/系统建模画布",
+  title: "重型组件/图谱与画布/系统建模画布",
   component: SystemModelingCanvas,
   parameters: { layout: "fullscreen", controls: { include: ["view", "zoom", "selection", "model", "layouts"] } },
   argTypes: {

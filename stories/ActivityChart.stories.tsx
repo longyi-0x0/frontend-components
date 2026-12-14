@@ -17,7 +17,8 @@ function InteractiveChart(props: ActivityChartProps) {
 }
 
 const meta = {
-  title: "Activity Timeline/Activity Chart",
+  id: "activity-timeline-activity-chart",
+  title: "重型组件/图表/活动用时图表",
   component: ActivityChart,
   render: args => <InteractiveChart {...args} />,
   args: { categories, selected: null },

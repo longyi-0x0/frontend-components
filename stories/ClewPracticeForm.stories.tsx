@@ -20,7 +20,7 @@ const questions = [
 
 const meta = {
   id: "clew-practice-form",
-  title: "Clew/答题表单",
+  title: "基础组件/答题表单",
   component: ClewPracticeForm,
   args: {
     quiz: { questions },

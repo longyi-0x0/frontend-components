@@ -31,7 +31,7 @@ const topic = {
 
 const meta = {
   id: "clew-topic-details",
-  title: "Clew/主题详情与练习",
+  title: "重型组件/交互面板/主题详情与练习面板",
   component: TopicDetailsPreview,
   parameters: { layout: "centered" },
   decorators: [Story => (

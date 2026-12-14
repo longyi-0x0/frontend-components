@@ -25,7 +25,7 @@ function Graph3DCanvasPreview({ themeMode, selected }: { themeMode: GraphCanvasT
 
 const meta = {
   id: "clew-graph-3d",
-  title: "Clew/3D 图谱画板",
+  title: "重型组件/图谱与画布/3D 学习图谱",
   component: Graph3DCanvasPreview,
   args: { themeMode: "dark", selected: false },
   parameters: { controls: { include: ["themeMode"] } }

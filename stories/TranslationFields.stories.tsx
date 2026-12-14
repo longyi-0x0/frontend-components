@@ -41,7 +41,7 @@ function TranslationFieldsPreview({
 
 const meta = {
   id: "ai-translate-fields",
-  title: "AI 翻译/原文与译文",
+  title: "基础组件/原文与译文字段",
   component: TranslationFieldsPreview,
   args: {
     editable: true,

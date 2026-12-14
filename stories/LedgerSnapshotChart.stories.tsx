@@ -28,7 +28,8 @@ function SnapshotChart({ points, dark, width, trend, title }: {
 }
 
 const meta = {
-  title: "个人账本/净资产走势",
+  id: "个人账本-净资产走势",
+  title: "重型组件/图表/净资产走势图",
   component: SnapshotChart,
   args: { points: snapshots, dark: true, width: 640 },
 } satisfies Meta<typeof SnapshotChart>;
