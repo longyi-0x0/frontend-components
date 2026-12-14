@@ -28,7 +28,9 @@ import "@lonyi/frontend-components/styles.css";
 
 ### 评论鼠标
 
-从包入口导入 `CommentCursor`，并加载 `@lonyi/frontend-components/styles.css`。在带定位的容器中传入 `x` 和 `y`，以像素指定气泡左下角的位置。省略 `number` 时显示空白鼠标气泡，传入编号后显示标记。为编号标记传入 `onActivate` 即可接收鼠标点击和键盘激活，可用 `label` 自定义无障碍名称。调用方负责更新坐标和控制标记的显隐。 [跟随鼠标](stories/CommentCursor.stories.tsx) · [编号标记](https://longyi-0x0.github.io/frontend-components/?path=/story/comment-cursor--numbered)
+从包入口导入 `CommentCursor`，并加载 `@lonyi/frontend-components/styles.css`。在带定位的容器中传入 `x` 和 `y`，以像素指定气泡左下角的位置。省略 `number` 时显示空白鼠标气泡，传入编号后显示标记。为编号标记传入 `onActivate` 即可接收鼠标点击和键盘激活，可用 `label` 自定义无障碍名称。调用方负责更新坐标和控制标记的显隐。
+
+传入 `composer` 可在气泡右侧打开输入栏。用 `value` 和 `onValueChange` 控制文本，点勾或按 Enter 调用 `onSubmit`。`onSettings` 和 `onMicrophone` 分别接收调整与听写按钮的点击。传入 `dictation` 可显示听写界面并提供取消、停止和确认回调。调用方负责设置、录音和提交动作。 [跟随鼠标](https://longyi-0x0.github.io/frontend-components/?path=/story/comment-cursor--tracking) · [编号标记](https://longyi-0x0.github.io/frontend-components/?path=/story/comment-cursor--numbered) · [输入评论](https://longyi-0x0.github.io/frontend-components/?path=/story/comment-cursor--composing)
 
 ### 大纲导航
 

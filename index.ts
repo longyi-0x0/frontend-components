@@ -4,7 +4,7 @@ export { EditableTable } from "./resources/editable-table@1.0.0/src/EditableTabl
 export { ThemeSurface } from "./resources/theme-tokens@1.0.0/src/ThemeSurface.js";
 export { ClewPracticeForm } from "./components/clew/PracticeForm.js";
 export { CommentCursor } from "./components/comment-cursor/CommentCursor.js";
-export type { CommentCursorProps } from "./components/comment-cursor/CommentCursor.js";
+export type { CommentComposerProps, CommentCursorProps } from "./components/comment-cursor/CommentCursor.js";
 export { OutlineNavigator, ConversationTurnNavigator } from "./components/conversation-turn-navigator/ConversationTurnNavigator.js";
 export type { OutlineItem, OutlineNavigatorProps, ConversationTurn, ConversationTurnNavigatorProps } from "./components/conversation-turn-navigator/ConversationTurnNavigator.js";
 export * from "./components/system-modeling/index.js";

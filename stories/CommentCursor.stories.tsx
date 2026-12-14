@@ -3,7 +3,7 @@ import type { CSSProperties, PointerEvent } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { fn } from "storybook/test";
 import { CommentCursor } from "../index";
-import type { CommentCursorProps } from "../index";
+import type { CommentComposerProps, CommentCursorProps } from "../index";
 
 const surfaceStyle: CSSProperties = {
   position: "relative",
@@ -36,6 +36,31 @@ function TrackingExample(args: CommentCursorProps) {
   );
 }
 
+function ComposerExample({ composer, ...args }: CommentCursorProps & { composer: CommentComposerProps }) {
+  const [value, setValue] = useState(composer.value);
+  const [dictating, setDictating] = useState(false);
+
+  return (
+    <div style={surfaceStyle}>
+      <CommentCursor {...args} composer={{
+        ...composer,
+        value,
+        onValueChange: setValue,
+        onSubmit: text => {
+          composer.onSubmit(text);
+          setValue("");
+        },
+        onMicrophone: () => setDictating(true),
+        dictation: dictating ? {
+          onCancel: () => setDictating(false),
+          onStop: () => setDictating(false),
+          onConfirm: () => setDictating(false)
+        } : undefined
+      }} />
+    </div>
+  );
+}
+
 const meta = {
   id: "comment-cursor",
   title: "基础组件/评论鼠标",
@@ -45,7 +70,8 @@ const meta = {
     x: { control: { type: "number", min: 0 } },
     y: { control: { type: "number", min: 28 } },
     number: { control: { type: "number", min: 1, step: 1 } },
-    onActivate: { control: false }
+    onActivate: { control: false },
+    composer: { control: false }
   },
   render: args => <div style={surfaceStyle}><CommentCursor {...args} /></div>
 } satisfies Meta<typeof CommentCursor>;
@@ -61,4 +87,17 @@ export const Tracking: Story = {
 export const Numbered: Story = {
   name: "编号标记",
   args: { number: 1, onActivate: fn() }
+};
+
+const composer: CommentComposerProps = {
+  value: "",
+  onValueChange: fn(),
+  onSubmit: fn(),
+  onSettings: fn()
+};
+
+export const Composing: Story = {
+  name: "输入评论",
+  args: { x: 24, number: 3, composer },
+  render: args => <ComposerExample {...args} composer={args.composer ?? composer} />
 };

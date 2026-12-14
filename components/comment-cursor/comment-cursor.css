@@ -1,6 +1,16 @@
 .fc-comment-cursor {
   position: absolute;
   z-index: 1;
+  display: inline-flex;
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.fc-comment-cursor--composing {
+  z-index: 2;
+}
+
+.fc-comment-cursor__bubble {
   box-sizing: border-box;
   display: inline-grid;
   place-items: center;
@@ -13,11 +23,9 @@
   background: #298ffc;
   color: #fff;
   box-shadow: 0 1px 3px #0004;
-  transform: translateY(-100%);
-  pointer-events: none;
 }
 
-.fc-comment-cursor--numbered {
+.fc-comment-cursor__bubble--numbered {
   min-inline-size: 28px;
   block-size: 28px;
   padding-inline: 4px;
@@ -26,13 +34,119 @@
   white-space: nowrap;
 }
 
-button.fc-comment-cursor {
+button.fc-comment-cursor__bubble {
   appearance: none;
   cursor: pointer;
   pointer-events: auto;
 }
 
-button.fc-comment-cursor:focus-visible {
+button.fc-comment-cursor__bubble:focus-visible {
   outline: 2px solid #298ffc;
   outline-offset: 2px;
+}
+
+.fc-comment-composer {
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  inline-size: var(--fc-comment-composer-width, 296px);
+  min-block-size: 46px;
+  padding: 8px;
+  border-radius: 999px;
+  background: #262626;
+  color: #f4f4f4;
+  box-shadow: 0 2px 8px #0003;
+  font: 13px/1.4 system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.fc-comment-composer input {
+  appearance: none;
+  flex: 1;
+  min-inline-size: 0;
+  align-self: stretch;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+}
+
+.fc-comment-composer input:focus {
+  background: transparent;
+  box-shadow: none;
+}
+
+.fc-comment-composer input::placeholder {
+  color: #888;
+}
+
+.fc-comment-composer button {
+  appearance: none;
+  display: grid;
+  flex: 0 0 28px;
+  place-items: center;
+  box-sizing: border-box;
+  inline-size: 28px;
+  block-size: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: #bfbfbf;
+  cursor: pointer;
+}
+
+.fc-comment-composer button:enabled:hover {
+  background: #3c3c3c;
+  color: #fff;
+}
+
+.fc-comment-composer button:focus-visible,
+.fc-comment-composer input:focus-visible {
+  outline: 2px solid #298ffc;
+  outline-offset: 2px;
+}
+
+.fc-comment-composer button:disabled {
+  opacity: 1;
+  color: #828282;
+  cursor: default;
+}
+
+.fc-comment-composer button svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+.fc-comment-composer button.fc-comment-composer__confirm {
+  background: #f0f0f0;
+  color: #262626;
+}
+
+.fc-comment-composer button.fc-comment-composer__confirm:enabled:hover {
+  background: #fff;
+  color: #262626;
+}
+
+.fc-comment-composer button.fc-comment-composer__confirm:disabled {
+  background: #808080;
+  color: #343434;
+}
+
+.fc-comment-composer__dictation {
+  flex: 1;
+  margin-inline: 16px;
+  border-block-start: 2px dotted #484848;
 }
