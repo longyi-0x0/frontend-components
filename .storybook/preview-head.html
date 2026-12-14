@@ -1,0 +1,11 @@
+<script>
+  window.addEventListener("vite:preloadError", (event) => {
+    // A cached preview can still reference chunks removed by the latest deployment.
+    const previewUrl = new URL(window.location.href);
+    if (previewUrl.searchParams.has("storybook-retry")) return;
+
+    event.preventDefault();
+    previewUrl.searchParams.set("storybook-retry", String(Date.now()));
+    window.location.replace(previewUrl.href);
+  });
+</script>
