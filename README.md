@@ -26,6 +26,10 @@ import "@lonyi/frontend-components/styles.css";
 
 组件包以 ESM 提供 JavaScript、类型和 CSS。Obsidian 插件的构建应将组件和 React 打进 `main.js`，并合入部署用的 `styles.css`。
 
+### 评论鼠标
+
+从包入口导入 `CommentCursor`，并加载 `@lonyi/frontend-components/styles.css`。在带定位的容器中传入 `x` 和 `y`，以像素指定气泡左下角的位置。省略 `number` 时显示空白鼠标气泡，传入编号后显示标记。为编号标记传入 `onActivate` 即可接收鼠标点击和键盘激活，可用 `label` 自定义无障碍名称。调用方负责更新坐标和控制标记的显隐。 [跟随鼠标](stories/CommentCursor.stories.tsx) · [编号标记](https://longyi-0x0.github.io/frontend-components/?path=/story/comment-cursor--numbered)
+
 ### 大纲导航
 
 从包入口导入 `OutlineNavigator`，并加载 `@lonyi/frontend-components/styles.css`。按内容顺序传入 `items`，每项包含 `id`、`title` 和可选的 `summary`。用 `currentId` 指定当前条目，两侧刻度随距离逐级变暗。用 `visibleIds` 可额外标记可见条目。鼠标停留或键盘聚焦时显示预览，点击或按 Enter 时通过 `onSelect(id)` 通知调用方定位。
