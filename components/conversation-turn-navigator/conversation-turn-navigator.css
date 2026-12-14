@@ -39,6 +39,10 @@
   box-shadow: none;
 }
 
+.library-turn-navigator[data-side="right"] .library-turn-navigator__button {
+  padding: 0 0 0 8px;
+}
+
 .library-turn-navigator__button:focus-visible {
   outline: 1px solid currentColor;
   outline-offset: -1px;
@@ -47,10 +51,16 @@
 .library-turn-navigator__tick {
   inline-size: var(--tick-width);
   block-size: 3px;
+  margin-right: auto;
   border-radius: 1px;
   background: currentColor;
   opacity: var(--tick-opacity, 0.26);
   transition: inline-size 100ms ease-out, opacity 100ms ease-out;
+}
+
+.library-turn-navigator[data-side="right"] .library-turn-navigator__tick {
+  margin-right: 0;
+  margin-left: auto;
 }
 
 .library-turn-navigator__button[data-visible] .library-turn-navigator__tick {
@@ -65,11 +75,18 @@
   position: absolute;
   z-index: 1;
   inset-block-start: 50%;
-  inset-inline-start: 100%;
+  left: 100%;
   box-sizing: border-box;
   inline-size: min(368px, var(--outline-preview-max-width, var(--turn-preview-max-width, calc(100vw - 96px))));
-  padding-inline-start: 10px;
+  padding-left: 10px;
   transform: translateY(-50%);
+}
+
+.library-turn-navigator[data-side="right"] .library-turn-navigator__preview {
+  right: 100%;
+  left: auto;
+  padding-right: 10px;
+  padding-left: 0;
 }
 
 .library-turn-navigator__preview[data-hovered] {

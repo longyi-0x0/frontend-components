@@ -28,7 +28,9 @@ import "@lonyi/frontend-components/styles.css";
 
 ### 大纲导航
 
-从包入口导入 `OutlineNavigator`，并加载 `@lonyi/frontend-components/styles.css`。按内容顺序传入 `items`，每项包含 `id`、`title` 和可选的 `summary`。用 `currentId` 指定当前条目，两侧刻度随距离逐级变暗。用 `visibleIds` 可额外标记可见条目。鼠标停留或键盘聚焦时显示预览，点击或按 Enter 时通过 `onSelect(id)` 通知调用方定位。将导航放在内容左侧，并给预览留出空间。可通过 `--outline-preview-max-width` 按容器调整预览宽度。 [文档目录示例](https://longyi-0x0.github.io/frontend-components/?path=/story/conversation-turn-navigator--default)
+从包入口导入 `OutlineNavigator`，并加载 `@lonyi/frontend-components/styles.css`。按内容顺序传入 `items`，每项包含 `id`、`title` 和可选的 `summary`。用 `currentId` 指定当前条目，两侧刻度随距离逐级变暗。用 `visibleIds` 可额外标记可见条目。鼠标停留或键盘聚焦时显示预览，点击或按 Enter 时通过 `onSelect(id)` 通知调用方定位。
+
+用 `side` 匹配外层布局中的摆放位置。默认 `left`，预览向右展开。把导航放在内容右侧时，传入 `side="right"`，预览会向左展开。通过 `--outline-preview-max-width` 按容器调整预览宽度。 [左侧示例](https://longyi-0x0.github.io/frontend-components/?path=/story/outline-navigator--left) · [右侧示例](https://longyi-0x0.github.io/frontend-components/?path=/story/outline-navigator--right)
 
 ### 系统建模画布
 

@@ -13,6 +13,7 @@ export interface OutlineNavigatorProps {
   currentId?: string;
   visibleIds?: readonly string[];
   label?: string;
+  side?: "left" | "right";
   onSelect: (id: string) => void;
 }
 
@@ -24,6 +25,7 @@ export function OutlineNavigator({
   currentId,
   visibleIds,
   label = "大纲导航",
+  side = "left",
   onSelect
 }: OutlineNavigatorProps) {
   const [hoveredId, setHoveredId] = useState<string>();
@@ -47,7 +49,7 @@ export function OutlineNavigator({
   if (!items.length) return null;
 
   return (
-    <nav className="library-turn-navigator" aria-label={label}>
+    <nav className="library-turn-navigator" aria-label={label} data-side={side}>
       <ol className="library-turn-navigator__list">
         {items.map((item, index) => {
           const isActive = index === activeIndex;

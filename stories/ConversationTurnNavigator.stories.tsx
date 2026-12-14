@@ -18,6 +18,7 @@ const items: OutlineItem[] = [
 function Example(args: OutlineNavigatorProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string>();
+  const onRight = args.side === "right";
 
   return (
     <div style={{
@@ -27,7 +28,7 @@ function Example(args: OutlineNavigatorProps) {
       "--background-modifier-border": "#353535",
       "--outline-preview-max-width": "min(368px, calc(100vw - 114px))",
       display: "grid",
-      gridTemplateColumns: "60px minmax(0, 1fr)",
+      gridTemplateColumns: onRight ? "minmax(0, 1fr) 60px" : "60px minmax(0, 1fr)",
       alignItems: "center",
       gap: 24,
       minBlockSize: 320,
@@ -38,18 +39,26 @@ function Example(args: OutlineNavigatorProps) {
       color: "#ededed",
       fontFamily: "Inter, system-ui, sans-serif"
     } as CSSProperties}>
-      <OutlineNavigator
-        {...args}
-        currentId={selectedId ?? args.currentId}
-        onSelect={id => {
-          const index = args.items.findIndex(item => item.id === id);
-          const section = pane.current?.children.item(index);
-          if (section instanceof HTMLElement) pane.current?.scrollTo({ top: section.offsetTop });
-          setSelectedId(id);
-          args.onSelect(id);
-        }}
-      />
-      <div ref={pane} style={{ position: "relative", blockSize: 192, overflow: "auto" }}>
+      <div style={{ gridColumn: onRight ? 2 : 1, gridRow: 1 }}>
+        <OutlineNavigator
+          {...args}
+          currentId={selectedId ?? args.currentId}
+          onSelect={id => {
+            const index = args.items.findIndex(item => item.id === id);
+            const section = pane.current?.children.item(index);
+            if (section instanceof HTMLElement) pane.current?.scrollTo({ top: section.offsetTop });
+            setSelectedId(id);
+            args.onSelect(id);
+          }}
+        />
+      </div>
+      <div ref={pane} style={{
+        gridColumn: onRight ? 1 : 2,
+        gridRow: 1,
+        position: "relative",
+        blockSize: 192,
+        overflow: "auto"
+      }}>
         {args.items.map(item => (
           <section key={item.id} style={{ minBlockSize: "100%", paddingInlineEnd: 16 }}>
             <h3>{item.title}</h3>
@@ -62,15 +71,17 @@ function Example(args: OutlineNavigatorProps) {
 }
 
 const meta = {
-  id: "conversation-turn-navigator",
-  title: "基础组件/大纲导航",
+  id: "outline-navigator",
+  title: "基础组件/导航/大纲导航",
   component: OutlineNavigator,
   args: {
     items,
     visibleIds: [],
+    side: "left",
     onSelect: () => {}
   },
   argTypes: {
+    side: { control: "inline-radio", options: ["left", "right"] },
     currentId: { control: "select", options: items.map(item => item.id) },
     visibleIds: { control: "check", options: items.map(item => item.id) }
   },
@@ -80,4 +91,5 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "文档目录" };
+export const Left: Story = { name: "左侧大纲" };
+export const Right: Story = { name: "右侧大纲", args: { side: "right" } };
