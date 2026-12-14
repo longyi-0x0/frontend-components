@@ -81,7 +81,7 @@ function DelayMark({ geometry }: { geometry: ReturnType<typeof edgeGeometry> }) 
 const entityPorts: Port[] = ["top", "right", "bottom", "left"];
 
 function EntityPorts({ id, shape, scale }: { id: string; shape: Shape; scale: number }) {
-  return <g aria-hidden="true">
+  return <g className="sm-entity-ports" aria-hidden="true">
     {entityPorts.map(port => {
       const point = portPoint(shape, port);
       return <circle key={port} className="sm-entity-port" data-entity-port={port} data-port-owner={id}
@@ -160,23 +160,6 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
             </g>
           );
         });
-      })}
-
-      {view === "structure" && model.structureBoundaries.map(boundary => {
-        const header = shapes.get(boundary.id);
-        const frame = scene.structureBoundaries.get(boundary.id);
-        if (!header || !frame) return null;
-        const active = isSelected("structureBoundary", boundary.id);
-        return <React.Fragment key={boundary.id}>
-          <Item id={boundary.id} type="structureBoundary" name={boundary.name} active={active} move onSelect={onSelect} className="sm-system-boundary-title">
-            <g transform={`translate(${header.x} ${header.y})`}>
-              <rect className="sm-outline" x={-header.width / 2} y={-header.height / 2} width={header.width} height={header.height} rx="5" />
-              <text className="sm-edge-name" textAnchor="middle" y="4">{label(boundary.name, Math.max(4, Math.floor((header.width - 16) / 13)))}</text>
-            </g>
-          </Item>
-          {active && resizeStructureBoundaries && <circle className="sm-system-boundary-resize" data-boundary-resize={boundary.id}
-            aria-hidden="true" cx={frame.x + frame.width / 2} cy={frame.y + frame.height / 2} r={6 / scale}/>}
-        </React.Fragment>;
       })}
 
       {view !== "structure" && <g className="sm-variable-edges">
@@ -402,6 +385,23 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
             </g>
           </Item>
         );
+      })}
+
+      {view === "structure" && model.structureBoundaries.map(boundary => {
+        const header = shapes.get(boundary.id);
+        const frame = scene.structureBoundaries.get(boundary.id);
+        if (!header || !frame) return null;
+        const active = isSelected("structureBoundary", boundary.id);
+        return <React.Fragment key={boundary.id}>
+          <Item id={boundary.id} type="structureBoundary" name={boundary.name} active={active} move onSelect={onSelect} className="sm-system-boundary-title">
+            <g transform={`translate(${header.x} ${header.y})`}>
+              <rect className="sm-outline" x={-header.width / 2} y={-header.height / 2} width={header.width} height={header.height} rx="5" />
+              <text className="sm-edge-name" textAnchor="middle" y="4">{label(boundary.name, Math.max(4, Math.floor((header.width - 16) / 13)))}</text>
+            </g>
+          </Item>
+          {active && resizeStructureBoundaries && <circle className="sm-system-boundary-resize" data-boundary-resize={boundary.id}
+            aria-hidden="true" cx={frame.x + frame.width / 2} cy={frame.y + frame.height / 2} r={6 / scale}/>}
+        </React.Fragment>;
       })}
     </>
   );

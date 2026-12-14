@@ -51,6 +51,7 @@
   vector-effect: non-scaling-stroke;
   cursor: nwse-resize;
 }
+.sm-item > .sm-entity-ports { pointer-events: none; }
 .sm-entity-port {
   fill: var(--sm-surface);
   stroke: var(--sm-green);
