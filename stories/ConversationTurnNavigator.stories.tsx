@@ -1,21 +1,21 @@
 import React, { useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { ConversationTurnNavigator } from "../index";
-import type { ConversationTurn, ConversationTurnNavigatorProps } from "../index";
+import { OutlineNavigator } from "../index";
+import type { OutlineItem, OutlineNavigatorProps } from "../index";
 
-const items: ConversationTurn[] = [
-  { id: "outline", title: "先确定发布面板要展示什么", summary: "顶部显示版本与发布状态，下方展示构建耗时、待审核记录和发布操作。" },
-  { id: "metrics", title: "这几个指标应该排在一起吗？", summary: "把彼此需要横向比较的指标放在同一排，并用标题交代各自的统计口径。" },
-  { id: "trend", title: "加一张能查到异常构建的趋势图", summary: "用最近十次构建耗时呈现波动，标出失败构建，并保留对应的日志入口。" },
-  { id: "layout", title: "用完整的发布面板示例", summary: "同一张画布上包含标题、版本信息、审核徽标、指标卡、趋势图和操作栏。每个区域保留自己的边界与布局。" },
-  { id: "details", title: "指标卡展开后显示哪些细节？", summary: "展开后显示构建序号、运行时间和执行环境，方便和趋势图中的记录对照。" },
-  { id: "layers", title: "按实际叠放顺序组织面板", summary: "发布面板为底层。标题、指标卡和趋势图按各自的位置摆放，选择菜单浮在当前卡片上方。" },
-  { id: "verify", title: "再核对一下窄窗口布局", summary: "窗口变窄后让指标卡换行，先保留版本和发布状态，再显示趋势图与审核信息。" },
-  { id: "handoff", title: "保存这个发布面板", summary: "保留当前布局与示例数据，之后可以继续调整每个区域的样式和交互。" }
+const items: OutlineItem[] = [
+  { id: "overview", title: "概览", summary: "这份指南介绍如何为项目建立可检索、可维护的文档目录。" },
+  { id: "structure", title: "目录结构", summary: "将入门、参考和维护资料放入独立目录。在根目录提供统一的索引。" },
+  { id: "headings", title: "标题与锚点", summary: "用简短标题概括章节主题，保留稳定的锚点，方便从其他页面链接到章节。" },
+  { id: "examples", title: "示例与截图", summary: "把可复现的操作示例放在说明附近。截图应展示操作后的结果，并替换会过期的个人信息和样例数据。" },
+  { id: "accessibility", title: "无障碍", summary: "为图片提供替代文本，检查键盘操作和颜色对比度。" },
+  { id: "review", title: "审阅流程", summary: "提交前核对步骤、链接和示例。让熟悉该功能的成员按说明完成一次操作。" },
+  { id: "publish", title: "发布检查", summary: "确认页面已更新、目录可用，并检查旧链接能否打开对应的章节。" },
+  { id: "maintenance", title: "维护记录", summary: "记录影响使用方式的变更，定期清理过时的说明和已失效的链接。" }
 ];
 
-function Example(args: ConversationTurnNavigatorProps) {
+function Example(args: OutlineNavigatorProps) {
   const pane = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string>();
 
@@ -25,7 +25,7 @@ function Example(args: ConversationTurnNavigatorProps) {
       "--text-muted": "#aaa",
       "--background-secondary": "#252525",
       "--background-modifier-border": "#353535",
-      "--turn-preview-max-width": "min(368px, calc(100vw - 114px))",
+      "--outline-preview-max-width": "min(368px, calc(100vw - 114px))",
       display: "grid",
       gridTemplateColumns: "60px minmax(0, 1fr)",
       alignItems: "center",
@@ -38,7 +38,7 @@ function Example(args: ConversationTurnNavigatorProps) {
       color: "#ededed",
       fontFamily: "Inter, system-ui, sans-serif"
     } as CSSProperties}>
-      <ConversationTurnNavigator
+      <OutlineNavigator
         {...args}
         currentId={selectedId ?? args.currentId}
         onSelect={id => {
@@ -63,8 +63,8 @@ function Example(args: ConversationTurnNavigatorProps) {
 
 const meta = {
   id: "conversation-turn-navigator",
-  title: "基础组件/对话轮次导航",
-  component: ConversationTurnNavigator,
+  title: "基础组件/大纲导航",
+  component: OutlineNavigator,
   args: {
     items,
     visibleIds: [],
@@ -75,9 +75,9 @@ const meta = {
     visibleIds: { control: "check", options: items.map(item => item.id) }
   },
   render: args => <Example {...args} />
-} satisfies Meta<typeof ConversationTurnNavigator>;
+} satisfies Meta<typeof OutlineNavigator>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Default: Story = { name: "悬停预览与点击定位" };
+export const Default: Story = { name: "文档目录" };

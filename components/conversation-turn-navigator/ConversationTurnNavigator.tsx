@@ -2,14 +2,14 @@ import React, { useEffect, useId, useState } from "react";
 import type { CSSProperties } from "react";
 import "./conversation-turn-navigator.css";
 
-export interface ConversationTurn {
+export interface OutlineItem {
   id: string;
   title: string;
   summary?: string;
 }
 
-export interface ConversationTurnNavigatorProps {
-  items: readonly ConversationTurn[];
+export interface OutlineNavigatorProps {
+  items: readonly OutlineItem[];
   currentId?: string;
   visibleIds?: readonly string[];
   label?: string;
@@ -17,20 +17,22 @@ export interface ConversationTurnNavigatorProps {
 }
 
 const tickWidths = [52, 40, 28, 20];
+const currentTickOpacities = [0.7, 0.52, 0.4, 0.32];
 
-export function ConversationTurnNavigator({
+export function OutlineNavigator({
   items,
   currentId,
   visibleIds,
-  label = "对话轮次",
+  label = "大纲导航",
   onSelect
-}: ConversationTurnNavigatorProps) {
+}: OutlineNavigatorProps) {
   const [hoveredId, setHoveredId] = useState<string>();
   const [focusedId, setFocusedId] = useState<string>();
   const [dismissedId, setDismissedId] = useState<string>();
   const tooltipId = useId();
   const activeId = hoveredId ?? focusedId;
   const activeIndex = items.findIndex(item => item.id === activeId);
+  const currentIndex = items.findIndex(item => item.id === currentId);
   const showPreview = activeIndex >= 0 && activeId !== dismissedId;
 
   useEffect(() => {
@@ -51,6 +53,7 @@ export function ConversationTurnNavigator({
           const isActive = index === activeIndex;
           const hasPreview = isActive && showPreview;
           const width = activeIndex < 0 ? 12 : tickWidths[Math.abs(index - activeIndex)] ?? 12;
+          const opacity = currentIndex < 0 ? undefined : currentTickOpacities[Math.abs(index - currentIndex)];
           return (
             <li
               key={item.id}
@@ -66,11 +69,11 @@ export function ConversationTurnNavigator({
                 type="button"
                 className="library-turn-navigator__button"
                 aria-label={item.title}
-                aria-current={item.id === currentId ? "location" : undefined}
+                aria-current={index === currentIndex ? "location" : undefined}
                 aria-describedby={hasPreview && item.summary ? tooltipId : undefined}
                 data-active={isActive || undefined}
                 data-visible={visibleIds?.includes(item.id) || undefined}
-                style={{ "--tick-width": `${width}px` } as CSSProperties}
+                style={{ "--tick-width": `${width}px`, "--tick-opacity": opacity } as CSSProperties}
                 onFocus={event => {
                   if (!event.currentTarget.matches(":focus-visible")) return;
                   setDismissedId(undefined);
@@ -101,4 +104,12 @@ export function ConversationTurnNavigator({
       </ol>
     </nav>
   );
+}
+
+export type ConversationTurn = OutlineItem;
+export type ConversationTurnNavigatorProps = OutlineNavigatorProps;
+
+/** @deprecated Use OutlineNavigator. */
+export function ConversationTurnNavigator({ label = "对话轮次", ...props }: ConversationTurnNavigatorProps) {
+  return <OutlineNavigator {...props} label={label} />;
 }
