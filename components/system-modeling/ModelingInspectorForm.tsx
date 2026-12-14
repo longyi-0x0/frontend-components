@@ -4,7 +4,7 @@ import { variableLabels, type SystemModel } from "./model";
 import { descendantIds } from "./entity-hierarchy";
 
 export const labels: Record<ModelingCollection | "model", string> = {
-  model: "模型", entities: "实体", connections: "结构连接", variables: "变量", boundaries: "来源与去向",
+  model: "模型", entities: "实体", structureBoundaries: "系统边界", connections: "结构连接", variables: "变量", boundaries: "来源与去向",
   flows: "流量管线", dependencies: "计算依赖", influences: "因果影响", loops: "反馈回路", parameters: "参数"
 };
 export type EditorCollection = ModelingCollection | "model";
@@ -50,6 +50,7 @@ function fieldsFor(model: SystemModel, collection: EditorCollection, item: Recor
   ] };
   switch (collection) {
     case "model": return named;
+    case "structureBoundaries": return [nameField];
     case "entities": {
       const descendants = descendantIds(model.entities, currentId);
       return [...named, { name: "category", label: "类别" },

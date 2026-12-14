@@ -26,7 +26,7 @@ const meta = {
         update({ model, layouts: reconcileModelingLayouts(model, candidate.layouts) });
       }} onLayoutsChange={layouts => update({ ...current, layouts })}
         onDeleteStructure={args.onDeleteStructure && (target => {
-          const collection = target.type === "entity" ? "entities" : "connections";
+          const collection = target.type === "entity" ? "entities" : target.type === "connection" ? "connections" : "structureBoundaries";
           const model = { ...current.model, [collection]: current.model[collection].filter(item => item.id !== target.id) };
           update({ model, layouts: reconcileModelingLayouts(model, current.layouts) });
         })} />
@@ -60,5 +60,18 @@ export const NestedStructure: Story = {
       structure: { nodes: { utility: { x: -220, y: -165 }, reservoir: { x: -185, y: -50 }, gate: { x: -150, y: 70 }, city: { x: 250, y: 35 } } },
       variables: { nodes: {} },
     },
+  },
+};
+
+export const StructureBoundaries: Story = {
+  name: "绘制和调整系统边界",
+  args: {
+    model: {
+      ...emptyModel,
+      structureBoundaries: [{ id: "boundary", name: "供水范围", width: 460, height: 280 }],
+      entities: [{ id: "reservoir", name: "水库" }],
+    },
+    layouts: { structure: { nodes: { boundary: { x: 0, y: 0 }, reservoir: { x: 0, y: 40 } } }, variables: { nodes: {} } },
+    onDeleteStructure: () => {},
   },
 };

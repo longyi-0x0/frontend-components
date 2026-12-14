@@ -31,6 +31,7 @@ export const serviceDeskModel: SystemModel = {
       formula: "待处理工单 ÷ 队列参考量 × 100"
     }
   ],
+  structureBoundaries: [],
   boundaries: [
     { id: "new-requests", name: "新提交工单", kind: "source" },
     { id: "closed-requests", name: "已答复工单", kind: "sink" }

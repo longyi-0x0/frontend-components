@@ -35,6 +35,22 @@
   stroke-width: 1.2;
 }
 .sm-region.is-selected .sm-region-frame { stroke: var(--sm-green); stroke-width: 2; }
+.sm-system-boundary-frame, .sm-system-boundary-draft {
+  fill: none;
+  stroke: var(--sm-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 7 5;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.sm-system-boundary-frame.is-selected, .sm-system-boundary-draft { stroke: var(--sm-green); }
+.sm-system-boundary-resize {
+  fill: var(--sm-surface);
+  stroke: var(--sm-green);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  cursor: nwse-resize;
+}
 .sm-entity-port {
   fill: var(--sm-surface);
   stroke: var(--sm-green);

@@ -2,7 +2,7 @@ import type { DiagramLayout, ModelingLayouts, ModelingView, Point, SystemModel }
 import { entityHierarchy } from "./entity-hierarchy";
 
 export const modelingCollections = [
-  "entities", "connections", "variables", "boundaries", "flows", "dependencies", "influences", "loops", "parameters"
+  "entities", "structureBoundaries", "connections", "variables", "boundaries", "flows", "dependencies", "influences", "loops", "parameters"
 ] as const;
 export type ModelingCollection = typeof modelingCollections[number];
 export type ModelingItemEdit = {
@@ -55,6 +55,7 @@ export function reconcileModelingLayouts(model: SystemModel, layouts: ModelingLa
   const parentIds = new Map(ordered.map(entity => [entity.id, entity.parentId]));
   const structureNodes = [
     ...ordered.map(entity => entity.id),
+    ...model.structureBoundaries.map(boundary => boundary.id),
     ...model.connections.filter(connection => connection.participantIds.length > 2).map(connection => connection.id)
   ];
   const variableNodes = [...model.variables, ...model.boundaries, ...model.loops].map(item => item.id);

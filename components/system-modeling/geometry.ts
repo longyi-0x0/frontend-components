@@ -5,6 +5,7 @@ export type Shape = Point & { width: number; height: number; round?: boolean };
 export type DiagramScene = {
   shapes: Map<string, Shape>;
   regions: Map<string, Shape>;
+  structureBoundaries: Map<string, Shape>;
   connections: Map<string, Shape>;
   variableLinks: readonly VariableLink[];
   bounds: { left: number; top: number; right: number; bottom: number } | null;
@@ -157,6 +158,7 @@ function variableLinks(model: SystemModel, layout: DiagramLayout, shapes: Readon
 export function diagramScene(model: SystemModel, view: ModelingView, layout: DiagramLayout): DiagramScene {
   const shapes = new Map<string, Shape>();
   const regions = new Map<string, Shape>();
+  const structureBoundaries = new Map<string, Shape>();
   const connections = new Map<string, Shape>();
   let bounds: DiagramScene["bounds"] = null;
   function include(point: Point, width = 0, height = 0) {
@@ -175,6 +177,15 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
   }
 
   if (view === "structure") {
+    for (const boundary of model.structureBoundaries) {
+      const point = layout.nodes[boundary.id];
+      if (!point) continue;
+      const { width, height } = boundary;
+      const labelWidth = Math.min(width - 16, Math.max(90, Array.from(boundary.name).length * 14 + 22));
+      structureBoundaries.set(boundary.id, { ...point, width, height });
+      shapes.set(boundary.id, { x: point.x - width / 2 + labelWidth / 2 + 8, y: point.y - height / 2 + 20, width: labelWidth, height: 27 });
+      include(point, width, height);
+    }
     model.entities.forEach(entity => node(entity.id, 154, 68));
     const { children, ordered } = entityHierarchy(model.entities);
     for (const entity of ordered.reverse()) {
@@ -253,5 +264,5 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
     for (const t of [0.25, 0.5, 0.75]) include(geometry.pointAt(t), 40, 40);
   });
 
-  return { shapes, regions, connections, variableLinks: links, bounds };
+  return { shapes, regions, structureBoundaries, connections, variableLinks: links, bounds };
 }

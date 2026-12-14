@@ -1,16 +1,17 @@
 import React, { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, BetweenHorizontalEnd, ChevronDown, CircleDot, Focus, GitBranch, Hand, ListTree, Minus,
-  MousePointer2, Plus, Redo2, Repeat2, Square, Undo2, X, type LucideIcon } from "lucide-react";
+  MousePointer2, Plus, Redo2, Repeat2, Square, SquareDashed, Undo2, X, type LucideIcon } from "lucide-react";
 import { SystemModelingCanvas } from "./SystemModelingCanvas";
 import { applyModelingEdit, applyModelingPositions, modelingCollections, modelingItemId, type ModelingEdit } from "./editor-model";
 import { connectEdit, eligibleEndpoints, isConnection, isPlacement, loopEdit, placementEdit, type EditorTool, type PlacementTool } from "./editor-tools";
 import { selectionOwner } from "./ownership";
+import type { Shape } from "./geometry";
 import { itemLabel, labels, ModelForm, type EditorCollection } from "./ModelingInspectorForm";
-import { type ModelingLayouts, type ModelingSelection, type ModelingView, type Point, type Port, type StructureOwner, type SystemModel } from "./model";
+import { type ModelingLayouts, type ModelingSelection, type ModelingView, type Point, type Port, type StructureOwner, type StructureSelection, type SystemModel } from "./model";
 import "./system-modeling-editor.css";
 
 const selectionCollections = { entity: "entities", connection: "connections", variable: "variables", loop: "loops",
-  boundary: "boundaries", dependency: "dependencies", influence: "influences" } as const;
+  boundary: "boundaries", structureBoundary: "structureBoundaries", dependency: "dependencies", influence: "influences" } as const;
 
 type ToolButtonProps = { label: string; icon: LucideIcon; onClick: () => void; pressed?: boolean; disabled?: boolean; text?: boolean };
 function ToolButton({ label, icon: Icon, onClick, pressed, disabled, text }: ToolButtonProps) {
@@ -22,6 +23,7 @@ function ToolButton({ label, icon: Icon, onClick, pressed, disabled, text }: Too
 const toolItems: Record<EditorTool, { label: string; icon: LucideIcon }> = {
   select: { label: "选择", icon: MousePointer2 }, pan: { label: "平移", icon: Hand },
   entity: { label: "实体", icon: Square }, stock: { label: "存量", icon: Square }, auxiliary: { label: "辅助变量", icon: CircleDot },
+  structureBoundary: { label: "系统边界", icon: SquareDashed },
   source: { label: "来源", icon: ArrowRight }, sink: { label: "去向", icon: ArrowRight },
   relation: { label: "连接", icon: BetweenHorizontalEnd }, pipe: { label: "流量管线", icon: ArrowRight },
   dependency: { label: "计算依赖", icon: ArrowRight }, influence: { label: "因果影响", icon: GitBranch }, loop: { label: "反馈回路", icon: Repeat2 }
@@ -106,7 +108,7 @@ export type SystemModelingEditorProps = {
   layouts: ModelingLayouts;
   onEdit: (edit: ModelingEdit, candidate: { model: unknown; layouts: ModelingLayouts }) => void;
   onLayoutsChange: (layouts: ModelingLayouts) => void;
-  onDeleteStructure?: (selection: StructureOwner) => void;
+  onDeleteStructure?: (selection: StructureSelection) => void;
   history?: { undo?: () => void; redo?: () => void };
   saveStatus?: string;
 };
@@ -126,7 +128,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
   const [loopSteps, setLoopSteps] = useState<string[]>([]);
   const [error, setError] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
-  const mainTools: EditorTool[] = view === "structure" ? ["select", "pan", "entity", "relation"] : ["select", "pan", "stock", "auxiliary", "pipe", "influence"];
+  const mainTools: EditorTool[] = view === "structure" ? ["select", "pan", "entity", "relation", "structureBoundary"] : ["select", "pan", "stock", "auxiliary", "pipe", "influence"];
   const extraTools: EditorTool[] = view === "structure" ? [] : ["source", "sink", "dependency", "loop"];
   const endpoints = isConnection(tool) ? eligibleEndpoints(model, tool) : undefined;
   const selectedCollection = selection ? selectionCollections[selection.type] : undefined;
@@ -142,6 +144,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
   const defaultOwner = retainedOwner ? { type: retainedOwner.type, id: retainedOwner.id } : soleOwner;
   const lastLoopEdge = model.influences.find(link => link.id === loopSteps.at(-1));
   const hint = pending ? "" : isPlacement(tool) ? `点击画布放置${toolItems[tool].label}`
+    : tool === "structureBoundary" ? "在画布拖出系统边界"
     : isConnection(tool) ? from ? "选择终点" : "从起点拖线，或依次点击两个端点"
     : tool === "loop" ? lastLoopEdge ? `已选 ${loopSteps.length} 段 · 继续选择下一段影响` : "按回路方向选择因果影响"
     : tool === "select" && !Object.keys(layouts[view].nodes).length ? `选择工具栏中的${view === "structure" ? "实体" : "存量"}开始建模` : "";
@@ -166,7 +169,8 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     setRenaming(false);
     const owner = selectionOwner(model, next);
     if (owner) setLastOwner({ type: owner.type, id: owner.id });
-    if (next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id, anchored: true });
+    if (next?.type === "structureBoundary") setInspector(null);
+    else if (next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id, anchored: true });
     else if (inspector?.kind !== "outline") setInspector(null);
   }
 
@@ -214,6 +218,19 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
       const structure = { ...layouts.structure, routes: { ...layouts.structure.routes, [id]: route } };
       commit(next.edit, { ...layouts, structure });
       selectItem(next.selection);
+    } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
+  }
+
+  function updateBoundary({ x, y, width, height }: Shape, id?: string) {
+    const current = id ? model.structureBoundaries.find(boundary => boundary.id === id) : undefined;
+    if (id && !current) return;
+    const boundaryId = current?.id ?? crypto.randomUUID();
+    try {
+      commit({ collection: "structureBoundaries", id: boundaryId,
+        value: { id: boundaryId, name: current?.name ?? "系统边界", width, height },
+        position: { view: "structure", point: { x, y } } });
+      chooseTool("select");
+      selectItem({ type: "structureBoundary", id: boundaryId });
     } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
   }
 
@@ -324,10 +341,12 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
         onSelectionChange={canvasSelection} onLayoutsChange={next => {
           try { onLayoutsChange(next); } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
         }}
-        editing={{ mode: tool === "pan" ? "pan" : isPlacement(tool) && !pending ? "place" : isConnection(tool) && !pending ? "connect" : "select",
+        editing={{ mode: tool === "pan" ? "pan" : tool === "structureBoundary" ? "drawBoundary"
+          : isPlacement(tool) && !pending ? "place" : isConnection(tool) && !pending ? "connect" : "select",
           startIds: endpoints?.start, endIds: endpoints?.end, startId: from, loopSteps,
           onPlace: (point, viewport, parentId) => { if (isPlacement(tool)) setPending({ kind: "placement", tool, point, viewport, parentId }); },
           onConnect: connected,
+          onBoundaryChange: view === "structure" && !pending ? updateBoundary : undefined,
           onConnectPorts: view === "structure" && !pending ? connectPorts : undefined,
           onCreateEntity: view === "structure" && !pending ? (point, viewport, parentId) => {
             setSelection(null);
@@ -348,13 +367,14 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
               editorRef.current?.focus();
             }} /> : <div className="sme-quick sme-surface" role="group" aria-label="选中项操作">
               {"name" in selected && <button type="button" onClick={() => setRenaming(true)}>重命名</button>}
-              {selectedCollection && <button type="button" aria-expanded={inspector?.kind === "item" && inspector.anchored === true}
+              {selectedCollection && graphSelection.type !== "structureBoundary" &&
+                <button type="button" aria-expanded={inspector?.kind === "item" && inspector.anchored === true}
                 onClick={() => showDetails(selectedCollection, graphSelection.id, { anchored: true })}>详情</button>}
               {activeOwner && <button type="button" onClick={() => setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id }, anchored: true })}>参数</button>}
               {quickLink && <button type="button" onClick={() => {
                 chooseTool(quickLink); setFrom(graphSelection.id);
               }}>连线</button>}
-              {onDeleteStructure && (graphSelection.type === "entity" || graphSelection.type === "connection") &&
+              {onDeleteStructure && (graphSelection.type === "entity" || graphSelection.type === "connection" || graphSelection.type === "structureBoundary") &&
                 <button type="button" className="sme-delete" onClick={() => onDeleteStructure(graphSelection)}>删除</button>}
             </div>}
             {inspector?.anchored && !renaming && renderInspector()}

@@ -27,6 +27,7 @@ export const reservoirModel: SystemModel = {
     { id: "outlet", kind: "flow", name: "出库流量", unit: "m³/s", owner: dispatch, formula: "库容占比 ÷ 100 × 最大泄流速率", description: "单位时间内通过闸门流向下游的水量。" },
     { id: "occupancy", kind: "auxiliary", name: "库容占比", unit: "%", owner: reservoir, formula: "水库蓄水量 ÷ 最大库容 × 100", description: "当前水库蓄水量占最大库容的百分比。" }
   ],
+  structureBoundaries: [],
   boundaries: [
     { id: "source", kind: "source", name: "上游来水" },
     { id: "sink", kind: "sink", name: "下游河道" }
@@ -171,5 +172,5 @@ export const denseReservoirLayouts: ModelingLayouts = {
 
 export const emptyModel: SystemModel = {
   id: "empty-system", name: "未命名系统", entities: [], connections: [], variables: [],
-  boundaries: [], flows: [], dependencies: [], influences: [], loops: [], parameters: []
+  structureBoundaries: [], boundaries: [], flows: [], dependencies: [], influences: [], loops: [], parameters: []
 };

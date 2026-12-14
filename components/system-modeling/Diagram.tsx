@@ -19,6 +19,7 @@ type DiagramProps = {
   onSelect?: (selection: ModelingSelection) => void;
   editable?: boolean;
   showEntityPorts?: boolean;
+  resizeStructureBoundaries?: boolean;
   loopSteps?: readonly string[];
 };
 
@@ -89,7 +90,8 @@ function EntityPorts({ id, shape, scale }: { id: string; shape: Shape; scale: nu
   </g>;
 }
 
-export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, showEntityPorts, loopSteps }: DiagramProps) {
+export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, showEntityPorts,
+  resizeStructureBoundaries, loopSteps }: DiagramProps) {
   const marker = useId();
   const { shapes, connections, regions } = scene;
   const isSelected = (type: ModelingSelection["type"], id: string) => selection?.type === type && selection.id === id;
@@ -112,6 +114,11 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
           <path d="m1.5 1.2 7 3.8-7 3.8" fill="none" stroke="context-stroke" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round"/>
         </marker>
       </defs>
+
+      {[...scene.structureBoundaries].map(([id, frame]) => (
+        <rect key={id} data-structure-boundary={id} className={`sm-system-boundary-frame${isSelected("structureBoundary", id) ? " is-selected" : ""}`}
+          x={frame.x - frame.width / 2} y={frame.y - frame.height / 2} width={frame.width} height={frame.height} rx="8" />
+      ))}
 
       {[...regions].reverse().map(([id, region]) => (
         <g key={id} className={`sm-region${isSelected("entity", id) ? " is-selected" : ""}`}>
@@ -153,6 +160,23 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
             </g>
           );
         });
+      })}
+
+      {view === "structure" && model.structureBoundaries.map(boundary => {
+        const header = shapes.get(boundary.id);
+        const frame = scene.structureBoundaries.get(boundary.id);
+        if (!header || !frame) return null;
+        const active = isSelected("structureBoundary", boundary.id);
+        return <React.Fragment key={boundary.id}>
+          <Item id={boundary.id} type="structureBoundary" name={boundary.name} active={active} move onSelect={onSelect} className="sm-system-boundary-title">
+            <g transform={`translate(${header.x} ${header.y})`}>
+              <rect className="sm-outline" x={-header.width / 2} y={-header.height / 2} width={header.width} height={header.height} rx="5" />
+              <text className="sm-edge-name" textAnchor="middle" y="4">{label(boundary.name, Math.max(4, Math.floor((header.width - 16) / 13)))}</text>
+            </g>
+          </Item>
+          {active && resizeStructureBoundaries && <circle className="sm-system-boundary-resize" data-boundary-resize={boundary.id}
+            aria-hidden="true" cx={frame.x + frame.width / 2} cy={frame.y + frame.height / 2} r={6 / scale}/>}
+        </React.Fragment>;
       })}
 
       {view !== "structure" && <g className="sm-variable-edges">

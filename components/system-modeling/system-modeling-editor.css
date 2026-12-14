@@ -58,7 +58,7 @@
 .sme-stage .sm-pipe-bed { stroke: var(--sme-border); }
 .sme-stage .sm-hit-area { fill: transparent; pointer-events: all; }
 .sme-stage .sm-stage[data-mode="select"] { cursor: default; }
-.sme-stage .sm-stage:is([data-mode="place"], [data-mode="connect"]) { cursor: crosshair; }
+.sme-stage .sm-stage:is([data-mode="place"], [data-mode="connect"], [data-mode="drawBoundary"]) { cursor: crosshair; }
 .sme-stage .sm-stage[data-mode="pan"] .sm-item { cursor: grab; }
 .sme-stage .sm-wire-preview { pointer-events: none; }
 .sme-stage .sm-wire-target, .sme-stage .sm-wire-path { fill: none; stroke: var(--sme-accent); stroke-width: 1.8; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }

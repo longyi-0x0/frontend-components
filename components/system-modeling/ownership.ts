@@ -18,7 +18,7 @@ export function sameOwner(left: StructureOwner, right: StructureOwner) {
 export function structureAnchors(model: SystemModel, scene: DiagramScene, layout: DiagramLayout) {
   const relations = new Map<string, Point>(scene.connections);
   for (const relation of model.connections) {
-      const link = binaryConnectionGeometry(relation, layout, scene);
+    const link = binaryConnectionGeometry(relation, layout, scene);
     if (link) relations.set(relation.id, link.label);
   }
   return { entity: scene.shapes, connection: relations };

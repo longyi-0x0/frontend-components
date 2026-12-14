@@ -3,7 +3,7 @@ import type { ModelingLayouts, ModelingSelection, ModelingView, Point, Structure
 
 export type PlacementTool = "entity" | "stock" | "auxiliary" | "source" | "sink";
 export type ConnectionTool = "relation" | "pipe" | "dependency" | "influence";
-export type EditorTool = "select" | "pan" | "loop" | PlacementTool | ConnectionTool;
+export type EditorTool = "select" | "pan" | "loop" | "structureBoundary" | PlacementTool | ConnectionTool;
 
 export function isPlacement(tool: EditorTool): tool is PlacementTool {
   return tool === "entity" || tool === "stock" || tool === "auxiliary" || tool === "source" || tool === "sink";

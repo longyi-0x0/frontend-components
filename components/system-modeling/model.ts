@@ -40,11 +40,13 @@ export function normalizeLayouts(layouts: ModelingLayoutsInput): ModelingLayouts
 }
 
 export type StructureOwner = { type: "entity" | "connection"; id: string };
-export type ModelingSelection = StructureOwner | { type: "variable" | "loop" | "boundary" | "dependency" | "influence"; id: string };
+export type StructureSelection = StructureOwner | { type: "structureBoundary"; id: string };
+export type ModelingSelection = StructureSelection | { type: "variable" | "loop" | "boundary" | "dependency" | "influence"; id: string };
 
 type NamedItem = { id: string; name: string; description?: string };
 
 export type SystemEntity = NamedItem & { category?: string; parentId?: string };
+export type StructureBoundary = Pick<NamedItem, "id" | "name"> & { width: number; height: number };
 export type StructureConnection = NamedItem & {
   participantIds: readonly string[];
   properties?: readonly { name: string; value: string }[];
@@ -82,6 +84,7 @@ export type ModelParameter = NamedItem & {
 
 export type SystemModel = NamedItem & {
   entities: readonly SystemEntity[];
+  structureBoundaries: readonly StructureBoundary[];
   connections: readonly StructureConnection[];
   variables: readonly SystemVariable[];
   boundaries: readonly SystemBoundary[];
