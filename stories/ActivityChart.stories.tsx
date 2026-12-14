@@ -1,5 +1,5 @@
+import React, { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
 import { ActivityChart, type ActivityChartProps } from "../components/activity-timeline/chart";
 
 const HOUR = 3_600_000;
