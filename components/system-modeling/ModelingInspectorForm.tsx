@@ -1,6 +1,7 @@
 import React, { useState, type FormEvent } from "react";
 import { modelingItemId, type ModelingCollection, type ModelingEdit } from "./editor-model";
 import { variableLabels, type SystemModel } from "./model";
+import { descendantIds } from "./entity-hierarchy";
 
 export const labels: Record<ModelingCollection | "model", string> = {
   model: "模型", entities: "实体", connections: "结构连接", variables: "变量", boundaries: "来源与去向",
@@ -14,10 +15,11 @@ type Field = {
   type?: "number" | "textarea" | "checkbox" | "select" | "ordered" | "properties" | "parameter" | "owner";
   options?: Option[];
   required?: boolean;
+  emptyLabel?: string;
   advanced?: boolean;
 };
 const nameField: Field = { name: "name", label: "名称", required: true };
-const descriptionField: Field = { name: "description", label: "说明", type: "textarea", advanced: true };
+const descriptionField: Field = { name: "description", label: "说明", type: "textarea" };
 const unitField: Field = { name: "unit", label: "单位" };
 const valueField: Field = { name: "defaultValue", label: "默认值", type: "parameter" };
 const signOptions = [{ value: "+", label: "正向 (+)" }, { value: "−", label: "负向 (−)" }];
@@ -48,7 +50,12 @@ function fieldsFor(model: SystemModel, collection: EditorCollection, item: Recor
   ] };
   switch (collection) {
     case "model": return named;
-    case "entities": return [...named, { name: "category", label: "类别" }];
+    case "entities": {
+      const descendants = descendantIds(model.entities, currentId);
+      return [...named, { name: "category", label: "类别" },
+        { name: "parentId", label: "上级要素", type: "select", emptyLabel: "顶层要素",
+          options: namedOptions(model.entities.filter(entity => !descendants.has(entity.id))) }];
+    }
     case "connections": return [...named, ordered("participantIds", "参与实体", namedOptions(model.entities)),
       { name: "properties", label: "属性", type: "properties" }];
     case "variables": {
@@ -158,7 +165,7 @@ function FormField({ field, initial }: { field: Field; initial: unknown }) {
   return <label className="sme-field">
     <span>{label}</span>
     {options ? <select name={name} required={required} defaultValue={type === "owner" && initial ? JSON.stringify(initial) : text}>
-      <option value="">请选择…</option>
+      <option value="">{field.emptyLabel ?? "请选择…"}</option>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select> : type === "textarea" ? <textarea name={name} rows={2} defaultValue={text} />
       : <input name={name} required={required} type={type ?? "text"} step={type === "number" ? "any" : undefined} defaultValue={text} />}

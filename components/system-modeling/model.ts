@@ -44,7 +44,7 @@ export type ModelingSelection = StructureOwner | { type: "variable" | "loop" | "
 
 type NamedItem = { id: string; name: string; description?: string };
 
-export type SystemEntity = NamedItem & { category?: string };
+export type SystemEntity = NamedItem & { category?: string; parentId?: string };
 export type StructureConnection = NamedItem & {
   participantIds: readonly string[];
   properties?: readonly { name: string; value: string }[];

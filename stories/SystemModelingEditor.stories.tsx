@@ -42,3 +42,23 @@ export const QuickDelete: Story = {
   name: "从选中项工具条删除实体",
   args: { model: { ...emptyModel, entities: reservoirModel.entities.slice(0, 1) }, onDeleteStructure: () => {} },
 };
+
+export const NestedStructure: Story = {
+  name: "递归结构与随要素打开的详情",
+  args: {
+    model: {
+      ...emptyModel,
+      entities: [
+        { id: "utility", name: "供水系统", description: "负责蓄水、处理与供水。" },
+        { id: "reservoir", name: "水库", parentId: "utility", description: "调节季节用水波动。" },
+        { id: "gate", name: "出水闸", parentId: "reservoir" },
+        { id: "city", name: "用水户" },
+      ],
+      connections: [{ id: "supply", name: "供水", participantIds: ["utility", "city"] }],
+    },
+    layouts: {
+      structure: { nodes: { utility: { x: -220, y: -165 }, reservoir: { x: -185, y: -50 }, gate: { x: -150, y: 70 }, city: { x: 250, y: 35 } } },
+      variables: { nodes: {} },
+    },
+  },
+};

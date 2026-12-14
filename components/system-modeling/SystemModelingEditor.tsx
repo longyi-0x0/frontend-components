@@ -6,7 +6,7 @@ import { applyModelingEdit, applyModelingPositions, modelingCollections, modelin
 import { connectEdit, eligibleEndpoints, isConnection, isPlacement, loopEdit, placementEdit, type EditorTool, type PlacementTool } from "./editor-tools";
 import { selectionOwner } from "./ownership";
 import { itemLabel, labels, ModelForm, type EditorCollection } from "./ModelingInspectorForm";
-import { type ModelingLayouts, type ModelingSelection, type ModelingView, type Point, type StructureOwner, type SystemModel } from "./model";
+import { type ModelingLayouts, type ModelingSelection, type ModelingView, type Point, type Port, type StructureOwner, type SystemModel } from "./model";
 import "./system-modeling-editor.css";
 
 const selectionCollections = { entity: "entities", connection: "connections", variable: "variables", loop: "loops",
@@ -27,9 +27,9 @@ const toolItems: Record<EditorTool, { label: string; icon: LucideIcon }> = {
   dependency: { label: "计算依赖", icon: ArrowRight }, influence: { label: "因果影响", icon: GitBranch }, loop: { label: "反馈回路", icon: Repeat2 }
 };
 
-type Inspector = { kind: "outline" } | { kind: "parameters"; owner: StructureOwner }
-  | { kind: "item"; collection: EditorCollection; id: string; draft?: Record<string, unknown>; back?: StructureOwner };
-type Pending = { kind: "placement"; tool: PlacementTool; point: Point; viewport: Point }
+type Inspector = ({ kind: "outline" } | { kind: "parameters"; owner: StructureOwner }
+  | { kind: "item"; collection: EditorCollection; id: string; draft?: Record<string, unknown>; back?: StructureOwner }) & { anchored?: boolean };
+type Pending = { kind: "placement"; tool: PlacementTool; point: Point; viewport: Point; parentId?: string }
   | { kind: "pipe"; from: string; to: string };
 
 function OwnerSearch({ model, value, onChange }: { model: SystemModel; value: StructureOwner | undefined; onChange: (owner?: StructureOwner) => void }) {
@@ -146,8 +146,8 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     : tool === "loop" ? lastLoopEdge ? `已选 ${loopSteps.length} 段 · 继续选择下一段影响` : "按回路方向选择因果影响"
     : tool === "select" && !Object.keys(layouts[view].nodes).length ? `选择工具栏中的${view === "structure" ? "实体" : "存量"}开始建模` : "";
 
-  function commit(edit: ModelingEdit) {
-    onEdit(edit, { model: applyModelingEdit(model, edit), layouts: applyModelingPositions(layouts, edit) });
+  function commit(edit: ModelingEdit, baseLayouts = layouts) {
+    onEdit(edit, { model: applyModelingEdit(model, edit), layouts: applyModelingPositions(baseLayouts, edit) });
   }
 
   function chooseTool(next: EditorTool) {
@@ -166,7 +166,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     setRenaming(false);
     const owner = selectionOwner(model, next);
     if (owner) setLastOwner({ type: owner.type, id: owner.id });
-    if (inspector?.kind === "item" && !inspector.draft && next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id });
+    if (next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id, anchored: true });
     else if (inspector?.kind !== "outline") setInspector(null);
   }
 
@@ -191,7 +191,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     if (!pending) return;
     const id = crypto.randomUUID();
     if (pending.kind === "placement") {
-      const next = placementEdit(pending.tool, id, name, pending.point, owner);
+      const next = placementEdit(pending.tool, id, name, pending.point, owner, pending.parentId);
       commit(next.edit);
       setSelection(next.selection);
     } else {
@@ -204,6 +204,17 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     if (owner) setLastOwner(owner);
     chooseTool("select");
     editorRef.current?.focus();
+  }
+
+  function connectPorts(from: string, to: string, fromPort: Port, toPort?: Port) {
+    try {
+      const id = crypto.randomUUID();
+      const next = connectEdit(model, layouts, "relation", from, to, id);
+      const route = { from: fromPort, ...(toPort && { to: toPort }) };
+      const structure = { ...layouts.structure, routes: { ...layouts.structure.routes, [id]: route } };
+      commit(next.edit, { ...layouts, structure });
+      selectItem(next.selection);
+    } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
   }
 
   function canvasSelection(next: ModelingSelection | null) {
@@ -243,9 +254,11 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     }
   }
 
-  function showDetails(nextCollection: EditorCollection, id: string, draft?: Record<string, unknown>, back?: StructureOwner) {
+  function showDetails(nextCollection: EditorCollection, id: string,
+    { draft, back, anchored = inspector?.anchored }: { draft?: Record<string, unknown>; back?: StructureOwner; anchored?: boolean } = {},
+  ) {
     setRenaming(false);
-    setInspector({ kind: "item", collection: nextCollection, id, draft, back });
+    setInspector({ kind: "item", collection: nextCollection, id, draft, back, anchored });
   }
 
   function renderInspector(): ReactNode {
@@ -269,19 +282,25 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
       const owner = inspector.owner;
       const parameters = model.parameters.filter(parameter => parameter.owner.type === owner.type && parameter.owner.id === owner.id);
       content = <>{parameters.map(parameter => <button type="button" key={parameter.id} className="sme-list-item"
-        onClick={() => showDetails("parameters", parameter.id, undefined, owner)}>{parameter.name}<small>{parameter.defaultValue} {parameter.unit}</small></button>)}
-        <button type="button" className="sme-list-item" onClick={() => showDetails("parameters", crypto.randomUUID(), { owner }, owner)}><Plus size={15} />添加参数</button></>;
+        onClick={() => showDetails("parameters", parameter.id, { back: owner })}>{parameter.name}<small>{parameter.defaultValue} {parameter.unit}</small></button>)}
+        <button type="button" className="sme-list-item" onClick={() => showDetails("parameters", crypto.randomUUID(), { draft: { owner }, back: owner })}><Plus size={15} />添加参数</button></>;
     } else {
       const { collection, id, draft, back } = inspector;
       const record = collection === "model" ? model : model[collection].find(item => modelingItemId(item) === id);
       const pipe = collection === "variables" && model.flows.find(flow => flow.variableId === id);
-      const restore = () => setInspector(back ? { kind: "parameters", owner: back } : null);
-      content = <>{pipe && <button type="button" className="sme-list-item" onClick={() => showDetails("flows", id)}>管线起点与终点<ArrowRight size={14} /></button>}
+      const restore = () => setInspector(back ? { kind: "parameters", owner: back, anchored: inspector.anchored } : null);
+      content = <>{collection === "entities" && record && <button type="button" className="sme-list-item"
+        onClick={() => showDetails("entities", crypto.randomUUID(), { draft: { parentId: id } })}>添加子要素<Plus size={15} /></button>}
+        {pipe && <button type="button" className="sme-list-item" onClick={() => showDetails("flows", id)}>管线起点与终点<ArrowRight size={14} /></button>}
         {(record || draft) && <ModelForm key={`${collection}/${id}/${JSON.stringify(record)}`} model={model} collection={collection}
           id={id} item={record ? { ...record } : undefined} draft={draft} onEdit={commit}
-          onDone={nextId => back ? restore() : showDetails(collection, nextId)} onCancel={restore} />}</>;
+          onDone={nextId => {
+            if (back) restore();
+            else if (collection === "entities" && draft) selectItem({ type: "entity", id: nextId });
+            else showDetails(collection, nextId);
+          }} onCancel={restore} />}</>;
     }
-    return <aside className="sme-inspector sme-surface" aria-label={heading}>
+    return <aside className={`sme-inspector sme-surface${inspector.anchored ? " is-anchored" : ""}`} aria-label={heading}>
       <div className="sme-inspector-header"><h3>{heading}</h3><ToolButton label="关闭详情" icon={X} onClick={() => setInspector(null)} /></div>
       {content}
     </aside>;
@@ -307,12 +326,19 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
         }}
         editing={{ mode: tool === "pan" ? "pan" : isPlacement(tool) && !pending ? "place" : isConnection(tool) && !pending ? "connect" : "select",
           startIds: endpoints?.start, endIds: endpoints?.end, startId: from, loopSteps,
-          onPlace: (point, viewport) => { if (isPlacement(tool)) setPending({ kind: "placement", tool, point, viewport }); }, onConnect: connected,
+          onPlace: (point, viewport, parentId) => { if (isPlacement(tool)) setPending({ kind: "placement", tool, point, viewport, parentId }); },
+          onConnect: connected,
+          onConnectPorts: view === "structure" && !pending ? connectPorts : undefined,
+          onCreateEntity: view === "structure" && !pending ? (point, viewport, parentId) => {
+            setSelection(null);
+            setInspector(null);
+            setPending({ kind: "placement", tool: "entity", point, viewport, parentId });
+          } : undefined,
           onRename: next => {
             const record = model[selectionCollections[next.type]].find(item => modelingItemId(item) === next.id);
             if (tool === "select" && record && "name" in record) { selectItem(next); setRenaming(true); }
           },
-          renderSelection: tool === "select" && graphSelection && selected ? anchor => <div className="sme-anchor" style={{
+          renderSelection: tool === "select" && graphSelection && selected ? anchor => <div className={`sme-anchor${inspector?.anchored && !renaming ? " has-inspector" : ""}`} style={{
             "--sme-anchor-x": `${anchor.x}px`, "--sme-anchor-y": `${anchor.y}px`
           } as React.CSSProperties}>
             {renaming && "name" in selected && selectedCollection ? <Rename key={graphSelection.id} name={selected.name} onCancel={() => setRenaming(false)} onSave={name => {
@@ -322,14 +348,16 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
               editorRef.current?.focus();
             }} /> : <div className="sme-quick sme-surface" role="group" aria-label="选中项操作">
               {"name" in selected && <button type="button" onClick={() => setRenaming(true)}>重命名</button>}
-              {selectedCollection && <button type="button" onClick={() => showDetails(selectedCollection, graphSelection.id)}>详情</button>}
-              {activeOwner && <button type="button" onClick={() => setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id } })}>参数</button>}
+              {selectedCollection && <button type="button" aria-expanded={inspector?.kind === "item" && inspector.anchored === true}
+                onClick={() => showDetails(selectedCollection, graphSelection.id, { anchored: true })}>详情</button>}
+              {activeOwner && <button type="button" onClick={() => setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id }, anchored: true })}>参数</button>}
               {quickLink && <button type="button" onClick={() => {
                 chooseTool(quickLink); setFrom(graphSelection.id);
               }}>连线</button>}
               {onDeleteStructure && (graphSelection.type === "entity" || graphSelection.type === "connection") &&
                 <button type="button" className="sme-delete" onClick={() => onDeleteStructure(graphSelection)}>删除</button>}
             </div>}
+            {inspector?.anchored && !renaming && renderInspector()}
           </div> : undefined }} />
       <div className="sme-tools sme-surface" role="group" aria-label="画板工具">
         {mainTools.map(id => <ToolButton key={id} {...toolItems[id]} pressed={tool === id} text={id !== "select" && id !== "pan"} onClick={() => chooseTool(id)} />)}
@@ -342,7 +370,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
       </div>
       {hint && <p className="sme-hint" role="status">{hint}</p>}
       {pending && <CreateAtPoint pending={pending} model={model} defaultOwner={defaultOwner} onCreate={completePending} onCancel={() => chooseTool("select")} />}
-      {renderInspector()}
+      {!inspector?.anchored && renderInspector()}
       {error && <div className="sme-error-toast sme-surface" role="alert">{error}<ToolButton icon={X} label="关闭提示" onClick={() => setError("")} /></div>}
       <div className="sme-foot">
         <div className="sme-view-controls sme-surface" aria-label="缩放">

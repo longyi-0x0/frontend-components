@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Diagram, type LoopProgress } from "./Diagram";
 import { binaryConnectionGeometry, diagramScene, edgeGeometry, type DiagramScene } from "./geometry";
-import { normalizeLayouts, type DiagramLayout, type ModelingLayouts, type ModelingLayoutsInput, type ModelingSelection, type ModelingView, type ModelingViewInput, type Point, type SystemModel } from "./model";
+import { descendantIds } from "./entity-hierarchy";
+import { normalizeLayouts, type DiagramLayout, type ModelingLayouts, type ModelingLayoutsInput, type ModelingSelection, type ModelingView, type ModelingViewInput, type Point, type Port, type SystemModel } from "./model";
 import { selectionOwner, structureAnchors } from "./ownership";
 import "./system-modeling.css";
 
@@ -29,9 +30,11 @@ type CanvasEditing = {
   endIds?: ReadonlySet<string>;
   startId?: string;
   loopSteps?: readonly string[];
-  onPlace: (point: Point, viewport: Point) => void;
+  onPlace: (point: Point, viewport: Point, parentId?: string) => void;
   onConnect: (from: string, to: string) => void;
   onRename: (selection: ModelingSelection) => void;
+  onCreateEntity?: (point: Point, viewport: Point, parentId?: string) => void;
+  onConnectPorts?: (from: string, to: string, fromPort: Port, toPort?: Port) => void;
   renderSelection?: (anchor: Point) => ReactNode;
 };
 
@@ -40,7 +43,8 @@ type Camera = Point & { scale: number };
 type DrawnView = { view: ModelingView; layout: DiagramLayout; scene: DiagramScene; camera: Camera };
 type OwnershipTransition = { from: DrawnView; to: ModelingView };
 type Size = { width: number; height: number };
-type NodePosition = { id: string; view: ModelingView; point: Point };
+type NodePosition = { id: string; view: ModelingView; point: Point; descendants?: ReadonlySet<string> };
+type WireEnd = { id: string; port?: Port; type?: string };
 type Gesture = {
   pointer: number;
   start: Point;
@@ -49,12 +53,19 @@ type Gesture = {
   scale: number;
   nodeId?: string;
   nodeStart?: Point;
+  descendants?: ReadonlySet<string>;
   draft?: NodePosition;
   moved: boolean;
 };
 
 function diagramTarget(target: EventTarget | null) {
   return (target as Element | null)?.closest?.("[data-item-id][data-item-type]");
+}
+
+function portTarget(target: Element | null): WireEnd | undefined {
+  const port = target?.closest("[data-entity-port]");
+  const id = port?.getAttribute("data-port-owner");
+  return id ? { id, port: port?.getAttribute("data-entity-port") as Port, type: "entity" } : undefined;
 }
 
 function selectionAnchor(model: SystemModel, drawn: DrawnView, selection: ModelingSelection | null): Point | undefined {
@@ -66,7 +77,7 @@ function selectionAnchor(model: SystemModel, drawn: DrawnView, selection: Modeli
   if (type === "loop" && drawn.view === "variables") return layout.nodes[id];
   if (type === "connection" && drawn.view === "structure") {
     const relation = model.connections.find(item => item.id === id);
-    return relation && binaryConnectionGeometry(relation, layout, scene.shapes)?.label;
+    return relation && binaryConnectionGeometry(relation, layout, scene)?.label;
   }
   const edge = scene.variableLinks.find(link => link.dependency?.id === id || link.influence?.id === id);
   const from = edge && scene.shapes.get(edge.from);
@@ -109,8 +120,15 @@ function variableOrigins(model: SystemModel, structure: DrawnView, variables: Dr
   return origins;
 }
 
-function moveNode(layouts: ModelingLayouts, { id, view, point }: NodePosition): ModelingLayouts {
-  return { ...layouts, [view]: { ...layouts[view], nodes: { ...layouts[view].nodes, [id]: point } } };
+function moveNode(layouts: ModelingLayouts, { id, view, point, descendants }: NodePosition): ModelingLayouts {
+  const layout = layouts[view];
+  const nodes = { ...layout.nodes, [id]: point };
+  const start = layout.nodes[id];
+  for (const child of descendants ?? []) {
+    const original = layout.nodes[child];
+    if (original && child !== id) nodes[child] = { x: original.x + point.x - start.x, y: original.y + point.y - start.y };
+  }
+  return { ...layouts, [view]: { ...layout, nodes } };
 }
 
 function startLoop(id: string | null): LoopProgress {
@@ -136,14 +154,15 @@ function ModelingCanvas({
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [frames, setFrames] = useState<Partial<Record<ModelingView, Frame>>>({});
   const [dragging, setDragging] = useState(false);
+  const [hover, setHover] = useState<{ id: string; point: Point } | null>(null);
   const [loopProgress, setLoopProgress] = useState<LoopProgress>(null);
   const [ownershipTransition, setOwnershipTransition] = useState<OwnershipTransition | null>(null);
   const stage = useRef<SVGSVGElement>(null);
   const lastDrawn = useRef<DrawnView | null>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
-  const wire = useRef<{ pointer: number; id: string; start: Point; dragged: boolean } | null>(null);
-  const [activeWire, setActiveWire] = useState<{ from: string; point: Point; target?: string } | null>(null);
+  const wire = useRef<{ pointer: number; id: string; port?: Port; start: Point; dragged: boolean } | null>(null);
+  const [activeWire, setActiveWire] = useState<{ from: string; fromPort?: Port; point: Point; target?: WireEnd } | null>(null);
 
   const view = (controlledView ?? startingView) === "structure" ? "structure" : "variables";
   const layouts = useMemo(() => controlledLayouts ? normalizeLayouts(controlledLayouts) : localLayouts, [controlledLayouts, localLayouts]);
@@ -222,15 +241,30 @@ function ModelingCanvas({
     return { x: (point.x - x) / scale, y: (point.y - y) / scale };
   }
 
-  function wireTarget(event: ReactPointerEvent<SVGSVGElement>) {
-    const hit = event.currentTarget.ownerDocument.elementFromPoint(event.clientX, event.clientY);
-    return diagramTarget(hit)?.getAttribute("data-item-id") ?? undefined;
+  function wireTarget(event: ReactPointerEvent<SVGSVGElement>): WireEnd | undefined {
+    const stage = event.currentTarget;
+    const hit = stage.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    if (!stage.contains(hit)) return;
+    const port = portTarget(hit);
+    if (port) return port;
+    const item = diagramTarget(hit);
+    const id = item?.getAttribute("data-item-id");
+    if (id) return { id, type: item?.getAttribute("data-item-type") ?? undefined };
+    const region = hit?.closest("[data-region-id]")?.getAttribute("data-region-id");
+    if (region) return { id: region, type: "entity" };
   }
 
   function startGesture(event: ReactPointerEvent<SVGSVGElement>) {
     if (transition || (event.button !== 0 && event.button !== 1) || gesture.current) return;
     suppressClick.current = false;
     const element = event.target as Element;
+    if (event.button === 0 && editing?.mode === "select" && editing.onConnectPorts) {
+      const port = portTarget(element);
+      if (port) {
+        wire.current = { pointer: event.pointerId, id: port.id, port: port.port, start: viewportPoint(event), dragged: false };
+        return;
+      }
+    }
     if (event.button === 0 && editing?.mode === "connect") {
       const id = diagramTarget(element)?.getAttribute("data-item-id");
       if (id && !editing.startId && editing.startIds?.has(id)) wire.current = { pointer: event.pointerId, id, start: viewportPoint(event), dragged: false };
@@ -244,7 +278,8 @@ function ModelingCanvas({
     if (event.button === 1) event.preventDefault();
     gesture.current = {
       pointer: event.pointerId, start: { x: event.clientX, y: event.clientY },
-      view, frame, scale, nodeId, nodeStart, moved: false
+      view, frame, scale, nodeId, nodeStart, moved: false,
+      descendants: view === "structure" && nodeId && scene.regions.has(nodeId) ? descendantIds(model.entities, nodeId) : undefined,
     };
   }
 
@@ -253,6 +288,7 @@ function ModelingCanvas({
       selection={drawn.view === "structure" ? structureSelection : selection} owner={owner}
       loopProgress={drawn.view === "variables" && loopProgress?.id === loopId ? loopProgress : null}
       scale={drawn.camera.scale} transferOrigins={transferOrigins} editable={Boolean(editing)} loopSteps={editing?.loopSteps}
+      showEntityPorts={drawn.view === "structure" && !transition && editing?.mode === "select" && Boolean(editing.onConnectPorts)}
       onSelect={transition ? undefined : select}/>;
   }
 
@@ -262,15 +298,15 @@ function ModelingCanvas({
 
   function moveGesture(event: ReactPointerEvent<SVGSVGElement>) {
     const placement = viewportPoint(event);
-    if (editing?.mode === "connect") {
+    if (editing?.mode === "connect" || wire.current?.port) {
       const currentWire = wire.current;
       if (currentWire?.pointer === event.pointerId && !currentWire.dragged
         && Math.hypot(placement.x - currentWire.start.x, placement.y - currentWire.start.y) >= 4) {
         currentWire.dragged = true;
         event.currentTarget.setPointerCapture(event.pointerId);
       }
-      const from = currentWire?.dragged ? currentWire.id : editing.startId;
-      if (from) setActiveWire({ from, point: worldPoint(placement), target: wireTarget(event) });
+      const from = currentWire?.dragged ? currentWire.id : editing?.startId;
+      if (from) setActiveWire({ from, fromPort: currentWire?.port, point: worldPoint(placement), target: wireTarget(event) });
     }
     const current = gesture.current;
     if (!current || current.pointer !== event.pointerId || current.view !== view) return;
@@ -285,7 +321,7 @@ function ModelingCanvas({
     }
     if (current.nodeId && current.nodeStart) {
       const point = { x: current.nodeStart.x + dx / current.scale, y: current.nodeStart.y + dy / current.scale };
-      current.draft = { id: current.nodeId, view, point };
+      current.draft = { id: current.nodeId, view, point, descendants: current.descendants };
       setDraft(current.draft);
     } else {
       const center = { x: current.frame.center.x - dx / current.scale, y: current.frame.center.y - dy / current.scale };
@@ -301,7 +337,11 @@ function ModelingCanvas({
       if (currentWire.dragged) {
         suppressClick.current = true;
         const target = cancelled ? undefined : wireTarget(event);
-        if (target && editing?.endIds?.has(target)) editing.onConnect(currentWire.id, target);
+        if (target && currentWire.port && target.id !== currentWire.id && target.type === "entity") {
+          editing?.onConnectPorts?.(currentWire.id, target.id, currentWire.port, target.port);
+        } else if (target && !currentWire.port && editing?.endIds?.has(target.id)) {
+          editing.onConnect(currentWire.id, target.id);
+        }
       }
     }
     const current = gesture.current;
@@ -319,20 +359,37 @@ function ModelingCanvas({
     if (!current.nodeStart && !current.moved && event.button === 0) select(null);
   }
 
-  const wirePoint = editing?.mode === "connect" ? activeWire : null;
-  const wireOrigin = wirePoint && scene.shapes.get(wirePoint.from);
-  const wireEnd = wirePoint && wirePoint.target && editing?.endIds?.has(wirePoint.target) ? scene.shapes.get(wirePoint.target) : undefined;
-  const wireLine = wireOrigin && wirePoint && edgeGeometry(wireOrigin, wireEnd ?? { ...wirePoint.point, width: 0, height: 0 });
+  const wirePoint = activeWire;
+  const wireOrigin = wirePoint && ((wirePoint.fromPort && scene.regions.get(wirePoint.from)) || scene.shapes.get(wirePoint.from));
+  const wireTargetItem = wirePoint?.target;
+  const wireEnd = wirePoint && wireTargetItem && (wirePoint.fromPort ? wireTargetItem.type === "entity" && wireTargetItem.id !== wirePoint.from
+    : editing?.endIds?.has(wireTargetItem.id))
+    ? (wireTargetItem.port && scene.regions.get(wireTargetItem.id)) || scene.shapes.get(wireTargetItem.id) : undefined;
+  const wireLine = wireOrigin && wirePoint && edgeGeometry(wireOrigin, wireEnd ?? { ...wirePoint.point, width: 0, height: 0 },
+    wirePoint.fromPort ? { from: wirePoint.fromPort, to: wireEnd ? wireTargetItem?.port : undefined } : undefined);
   const targets = editing?.mode !== "connect" ? undefined : wireOrigin || editing.startId ? editing.endIds : editing.startIds;
   const anchor = !transition && !dragging && editing?.renderSelection && selectionAnchor(model, current, selection);
+  const description = view === "structure" && !transition && !dragging && !wirePoint && hover
+    ? model.entities.find(entity => entity.id === hover.id)?.description?.trim() : undefined;
 
   return (
     <div className={`sm-canvas ${className ?? ""}`} lang="zh-CN">
       <svg className={`sm-stage ${dragging ? "is-dragging" : ""}`} data-mode={editing?.mode}
+        data-port-linking={wirePoint?.fromPort ? "" : undefined}
         role="group" aria-label={`${model.name} · ${viewNames[view]}`} ref={stage}
-        onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={event => endGesture(event)}
+        onPointerDown={event => { setHover(null); startGesture(event); }} onPointerMove={event => {
+          moveGesture(event);
+          if (event.pointerType !== "mouse" || view !== "structure") return;
+          const item = diagramTarget(event.target);
+          const id = item?.getAttribute("data-item-type") === "entity" ? item.getAttribute("data-item-id")
+            : (event.target as Element).closest("[data-region-id]")?.getAttribute("data-region-id");
+          if (!id || portTarget(event.target as Element)) {
+            if (hover) setHover(null);
+          } else if (id !== hover?.id) setHover({ id, point: viewportPoint(event) });
+        }} onPointerUp={event => endGesture(event)}
         onPointerCancel={event => endGesture(event, true)} onLostPointerCapture={event => endGesture(event, true)}
         onPointerLeave={event => {
+          setHover(null);
           if (!wire.current?.dragged) setActiveWire(null);
           if (!gesture.current?.moved) endGesture(event, true);
         }}
@@ -341,6 +398,11 @@ function ModelingCanvas({
           const id = item?.getAttribute("data-item-id");
           const type = item?.getAttribute("data-item-type") as ModelingSelection["type"] | null;
           if (id && type) editing.onRename({ type, id });
+          else if (!portTarget(event.target as Element) && editing.onCreateEntity) {
+            const viewport = viewportPoint(event);
+            const parentId = (event.target as Element).closest("[data-region-id]")?.getAttribute("data-region-id") ?? undefined;
+            editing.onCreateEntity(worldPoint(viewport), viewport, parentId);
+          }
         } : undefined}
         onClickCapture={event => {
           if (suppressClick.current && event.detail > 0) {
@@ -350,7 +412,8 @@ function ModelingCanvas({
             event.stopPropagation();
             const point = viewportPoint(event);
             setFrames(previous => ({ ...previous, [view]: frame }));
-            editing.onPlace(worldPoint(point), point);
+            const parentId = (event.target as Element).closest("[data-region-id]")?.getAttribute("data-region-id") ?? undefined;
+            editing.onPlace(worldPoint(point), point, parentId);
           }
         }}>
         {structure && variables ? (
@@ -365,11 +428,11 @@ function ModelingCanvas({
         ) : (
           <g transform={cameraTransform(current.camera)}>{renderDiagram(current)}</g>
         )}
-        {!transition && targets && <g className="sm-wire-preview" transform={cameraTransform(current.camera)} aria-hidden="true">
-          {[...targets].map(id => {
+        {!transition && (targets || wireLine) && <g className="sm-wire-preview" transform={cameraTransform(current.camera)} aria-hidden="true">
+          {[...(targets ?? [])].map(id => {
             const shape = scene.shapes.get(id);
             if (!shape) return null;
-            const active = id === wirePoint?.target;
+            const active = id === wirePoint?.target?.id;
             return <rect key={id} className={active ? "sm-wire-target is-active" : "sm-wire-target"}
               x={shape.x - shape.width / 2 - 4} y={shape.y - shape.height / 2 - 4} width={shape.width + 8} height={shape.height + 8}
               rx={shape.round ? (shape.width + 8) / 2 : 10}/>;
@@ -377,6 +440,11 @@ function ModelingCanvas({
           {wireLine && <path className="sm-wire-path" d={wireLine.path}/>}
         </g>}
       </svg>
+      {description && hover && <div key={hover.id} className={`sm-description-tooltip${hover.point.y < 90 ? " is-below" : ""}`}
+        role="tooltip" style={{
+          "--sm-hover-x": `${hover.point.x}px`,
+          "--sm-hover-y": `${hover.point.y}px`,
+        } as CSSProperties}>{description}</div>}
       {anchor && editing?.renderSelection?.({ x: anchor.x * scale + x, y: anchor.y * scale + y })}
     </div>
   );

@@ -77,6 +77,16 @@
 
 .sme-anchor, .sme-create { position: absolute; z-index: 2; top: clamp(79px, calc(var(--sme-anchor-y, 125px) + 9px), calc(100% - 126px));
   left: clamp(110px, var(--sme-anchor-x, 50%), calc(100% - 110px)); transform: translateX(-50%); }
+.sme-anchor { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.sme-anchor > * { pointer-events: auto; }
+.sme-anchor.has-inspector {
+  --sme-inspector-half: min(9.5rem, calc(50% - 8px));
+  --sme-inspector-top: min(62px, 25%);
+  top: clamp(var(--sme-inspector-top), calc(var(--sme-anchor-y) + 9px), calc(100% - min(14rem, 65%)));
+  bottom: min(56px, 16%);
+  left: clamp(calc(8px + var(--sme-inspector-half)), var(--sme-anchor-x), calc(100% - 8px - var(--sme-inspector-half)));
+  width: min(19rem, calc(100% - 16px));
+}
 .sme-quick { width: max-content; max-width: min(260px, calc(100cqw - 14px)); flex-wrap: wrap; justify-content: center; padding: 4px; }
 .sme-quick button { white-space: nowrap; }
 .sme-rename { padding: 4px; max-width: calc(100cqw - 20px); }
@@ -90,6 +100,7 @@
 
 .sme-inspector { position: absolute; top: 56px; right: 12px; width: min(278px, calc(100% - 24px)); z-index: 4;
   max-height: calc(100% - 106px); overflow: auto; padding: 9px; }
+.sme-inspector.is-anchored { position: static; width: 100%; max-height: none; min-height: 0; }
 .sme-inspector-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
 .sme-inspector h3 { font-size: 14px; font-weight: 600; margin: 0 0 0 4px; color: var(--sme-text); }
 .sme-form, .sme-form-advanced > div { display: grid; gap: 6px; }
@@ -113,7 +124,7 @@
 @container (width < 37rem) {
   .sme-tools .sme-tool span { display: none; }
   .sme-tools .sme-menu .sme-tool span { display: inline; }
-  .sme-inspector { top: auto; right: 8px; left: 8px; bottom: 54px; width: auto; max-height: max(100px, 48%); }
+  .sme-inspector:not(.is-anchored) { top: auto; right: 8px; left: 8px; bottom: 54px; width: auto; max-height: max(100px, 48%); }
 }
 @media (pointer: coarse) {
   .sme-editor .sme-tool { min-height: 42px; min-width: 40px; }

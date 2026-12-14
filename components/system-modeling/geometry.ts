@@ -1,8 +1,10 @@
 import type { CalculationDependency, CausalInfluence, DiagramLayout, ModelingView, Point, Port, RelationRoute, StructureConnection, SystemModel } from "./model";
+import { entityHierarchy } from "./entity-hierarchy";
 
 export type Shape = Point & { width: number; height: number; round?: boolean };
 export type DiagramScene = {
   shapes: Map<string, Shape>;
+  regions: Map<string, Shape>;
   connections: Map<string, Shape>;
   variableLinks: readonly VariableLink[];
   bounds: { left: number; top: number; right: number; bottom: number } | null;
@@ -21,6 +23,11 @@ const directions: Record<Port, Point> = {
   left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
   top: { x: 0, y: -1 }, bottom: { x: 0, y: 1 }
 };
+
+export function portPoint(shape: Shape, port: Port): Point {
+  const { x, y } = directions[port];
+  return { x: shape.x + x * shape.width / 2, y: shape.y + y * shape.height / 2 };
+}
 
 function offset(point: Point, direction: Point, distance: number): Point {
   return { x: point.x + direction.x * distance, y: point.y + direction.y * distance };
@@ -83,11 +90,13 @@ export function valveSegments(from: Shape, valve: Shape, to: Shape) {
   return [edgeGeometry(from, valve), edgeGeometry(valve, to)] as const;
 }
 
-export function binaryConnectionGeometry(connection: StructureConnection, layout: DiagramLayout, shapes: ReadonlyMap<string, Shape>) {
+export function binaryConnectionGeometry(connection: StructureConnection, layout: DiagramLayout, scene: Pick<DiagramScene, "shapes" | "regions">) {
   if (connection.participantIds.length !== 2) return undefined;
-  const [from, to] = connection.participantIds.map(id => shapes.get(id));
-  if (!from || !to) return undefined;
   const route = layout.routes?.[connection.id];
+  const [start, end] = connection.participantIds;
+  const from = (route?.from && scene.regions.get(start)) || scene.shapes.get(start);
+  const to = (route?.to && scene.regions.get(end)) || scene.shapes.get(end);
+  if (!from || !to) return undefined;
   const geometry = edgeGeometry(from, to, route);
   return { path: geometry.path, label: geometry.pointAt(route?.labelAt ?? 0.5) };
 }
@@ -147,6 +156,7 @@ function variableLinks(model: SystemModel, layout: DiagramLayout, shapes: Readon
 
 export function diagramScene(model: SystemModel, view: ModelingView, layout: DiagramLayout): DiagramScene {
   const shapes = new Map<string, Shape>();
+  const regions = new Map<string, Shape>();
   const connections = new Map<string, Shape>();
   let bounds: DiagramScene["bounds"] = null;
   function include(point: Point, width = 0, height = 0) {
@@ -166,6 +176,30 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
 
   if (view === "structure") {
     model.entities.forEach(entity => node(entity.id, 154, 68));
+    const { children, ordered } = entityHierarchy(model.entities);
+    for (const entity of ordered.reverse()) {
+      const shape = shapes.get(entity.id);
+      if (!shape) continue;
+      const contents = (children.get(entity.id) ?? []).flatMap(child => {
+        const bounds = regions.get(child.id) ?? shapes.get(child.id);
+        return bounds ? [bounds] : [];
+      });
+      if (!contents.length) continue;
+      let left = shape.x - 77;
+      let right = shape.x + 97;
+      let top = shape.y - 26;
+      let bottom = shape.y + 34;
+      for (const child of contents) {
+        left = Math.min(left, child.x - child.width / 2 - 22);
+        right = Math.max(right, child.x + child.width / 2 + 22);
+        top = Math.min(top, child.y - child.height / 2 - 58);
+        bottom = Math.max(bottom, child.y + child.height / 2 + 22);
+      }
+      const region = { x: (left + right) / 2, y: (top + bottom) / 2, width: right - left, height: bottom - top };
+      regions.set(entity.id, region);
+      shapes.set(entity.id, { x: left + 88, y: top + 23, width: 154, height: 32 });
+      include(region, region.width, region.height);
+    }
     model.connections.forEach(connection => {
       const participants = connection.participantIds.flatMap(id => {
         const shape = shapes.get(id);
@@ -173,7 +207,7 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
       });
       if (participants.length < 2) return;
       if (connection.participantIds.length === 2) {
-        const link = binaryConnectionGeometry(connection, layout, shapes);
+        const link = binaryConnectionGeometry(connection, layout, { shapes, regions });
         if (link) include(link.label, 124, 34);
         return;
       }
@@ -212,12 +246,12 @@ export function diagramScene(model: SystemModel, view: ModelingView, layout: Dia
       : relation.participantIds.map(id => ({ from: id, to: relation.id, route: layout.routes?.[`${relation.id}/${id}`] })))
     : links;
   edges.forEach(edge => {
-    const from = shapes.get(edge.from);
-    const to = shapes.get(edge.to) ?? connections.get(edge.to);
+    const from = (edge.route?.from && regions.get(edge.from)) || shapes.get(edge.from);
+    const to = (edge.route?.to && regions.get(edge.to)) || (shapes.get(edge.to) ?? connections.get(edge.to));
     if (!from || !to) return;
     const geometry = edgeGeometry(from, to, edge.route);
     for (const t of [0.25, 0.5, 0.75]) include(geometry.pointAt(t), 40, 40);
   });
 
-  return { shapes, connections, variableLinks: links, bounds };
+  return { shapes, regions, connections, variableLinks: links, bounds };
 }

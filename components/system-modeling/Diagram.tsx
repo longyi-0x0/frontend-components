@@ -1,6 +1,6 @@
 import React, { useId, type CSSProperties, type ReactNode } from "react";
-import { between, binaryConnectionGeometry, edgeGeometry, valveSegments, type DiagramScene } from "./geometry";
-import { formatValue, variableLabels, type DiagramLayout, type ModelingSelection, type ModelingView, type Point, type SystemModel } from "./model";
+import { between, binaryConnectionGeometry, edgeGeometry, portPoint, valveSegments, type DiagramScene, type Shape } from "./geometry";
+import { formatValue, variableLabels, type DiagramLayout, type ModelingSelection, type ModelingView, type Point, type Port, type SystemModel } from "./model";
 import { OwnerGuide } from "./OwnerGuide";
 import { sameOwner, type NamedOwner } from "./ownership";
 
@@ -18,6 +18,7 @@ type DiagramProps = {
   transferOrigins?: ReadonlyMap<string, Point>;
   onSelect?: (selection: ModelingSelection) => void;
   editable?: boolean;
+  showEntityPorts?: boolean;
   loopSteps?: readonly string[];
 };
 
@@ -35,7 +36,7 @@ function ZoomLabel({ lines, y }: { lines: readonly string[]; y: number }) {
   );
 }
 
-function Item({ children, id, type, name, active, move, className = "", onSelect }: {
+function Item({ children, id, type, name, active, move, className = "", onSelect, showTitle = true }: {
   children: ReactNode;
   id: string;
   type: ModelingSelection["type"];
@@ -43,6 +44,7 @@ function Item({ children, id, type, name, active, move, className = "", onSelect
   active: boolean;
   move?: boolean;
   className?: string;
+  showTitle?: boolean;
   onSelect: DiagramProps["onSelect"];
 }) {
   const select = onSelect && (() => onSelect({ type, id }));
@@ -56,7 +58,7 @@ function Item({ children, id, type, name, active, move, className = "", onSelect
         event.preventDefault();
         select();
       })}>
-      <title>{name}</title>
+      {showTitle && <title>{name}</title>}
       {children}
     </g>
   );
@@ -75,9 +77,21 @@ function DelayMark({ geometry }: { geometry: ReturnType<typeof edgeGeometry> }) 
   return <path aria-label="有延迟" className="sm-delay" transform={`translate(${delay.x} ${delay.y}) rotate(${angle})`} d="m-6 4 4-8m2 8 4-8"/>;
 }
 
-export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, loopSteps }: DiagramProps) {
+const entityPorts: Port[] = ["top", "right", "bottom", "left"];
+
+function EntityPorts({ id, shape, scale }: { id: string; shape: Shape; scale: number }) {
+  return <g aria-hidden="true">
+    {entityPorts.map(port => {
+      const point = portPoint(shape, port);
+      return <circle key={port} className="sm-entity-port" data-entity-port={port} data-port-owner={id}
+        cx={point.x} cy={point.y} r={6 / scale} />;
+    })}
+  </g>;
+}
+
+export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, showEntityPorts, loopSteps }: DiagramProps) {
   const marker = useId();
-  const { shapes, connections } = scene;
+  const { shapes, connections, regions } = scene;
   const isSelected = (type: ModelingSelection["type"], id: string) => selection?.type === type && selection.id === id;
   const activeLoop = loopProgress && model.loops.find(loop => loop.id === loopProgress.id);
   const loopEdges = activeLoop
@@ -99,12 +113,20 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
         </marker>
       </defs>
 
+      {[...regions].reverse().map(([id, region]) => (
+        <g key={id} className={`sm-region${isSelected("entity", id) ? " is-selected" : ""}`}>
+          <rect className="sm-region-frame" data-region-id={id} x={region.x - region.width / 2}
+            y={region.y - region.height / 2} width={region.width} height={region.height} rx="12" />
+          {showEntityPorts && <EntityPorts id={id} shape={region} scale={scale}/>}
+        </g>
+      ))}
+
       {view === "structure" && model.connections.map(connection => {
         const ids = connection.participantIds;
         const hub = connections.get(connection.id);
         const active = isSelected("connection", connection.id);
         if (ids.length === 2) {
-          const link = binaryConnectionGeometry(connection, layout, shapes);
+          const link = binaryConnectionGeometry(connection, layout, scene);
           if (!link) return null;
           const width = Math.max(75, Math.min(connection.name.length, nameLength) * 12 + 19);
           return (
@@ -212,18 +234,24 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
           ? model.connections.find(item => item.id === selection.id)
           : undefined;
         const participating = relation?.participantIds.includes(entity.id);
+        const region = regions.has(entity.id);
         const displayedName = label(entity.name, 7);
         return (
           <Item key={entity.id} id={entity.id} type="entity" name={entity.name} active={isSelected("entity", entity.id)}
-            move onSelect={onSelect} className={`sm-entity ${participating ? "is-participant" : ""}`}>
-            <g transform={`translate(${shape.x} ${shape.y})`}>
+            move onSelect={onSelect} showTitle={!entity.description?.trim()} className={`sm-entity ${participating ? "is-participant" : ""}`}>
+            {region ? <g transform={`translate(${shape.x} ${shape.y})`}>
+              <rect className="sm-outline" x="-77" y="-16" width="154" height="32" rx="7"/>
+              <path className="sm-emblem-icon" d="M-66 -5h12v10h-12z M-62 -5v-3h12v10h-4"/>
+              <text className="sm-node-name" x="-43" y="5">{label(entity.name, 9)}</text>
+            </g> : <g transform={`translate(${shape.x} ${shape.y})`}>
               <rect className="sm-outline" x="-77" y="-34" width="154" height="68" rx="9"/>
               <rect className="sm-entity-emblem" x="-63" y="-13" width="26" height="26" rx="6"/>
               <path className="sm-emblem-icon" d="m-57 -2 7-4 7 4-7 4-7-4Zm0 4 7 4 7-4"/>
               <text className="sm-node-name" x="-27" y={entity.category && unitVisible ? -2 : 5}>{displayedName}</text>
               {entity.category && unitVisible && <text className="sm-node-caption" x="-27" y="17">{label(entity.category, 8)}</text>}
               {expandedLabels && displayedName !== entity.name && <ZoomLabel lines={[entity.name]} y={-46}/>}
-            </g>
+            </g>}
+            {showEntityPorts && !region && <EntityPorts id={entity.id} shape={shape} scale={scale}/>}
           </Item>
         );
       })}

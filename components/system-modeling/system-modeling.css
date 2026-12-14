@@ -9,6 +9,7 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
+  position: relative;
   color: var(--sm-ink);
   background-color: var(--sm-paper);
   background-image: radial-gradient(circle, #dcddd2 0.8px, transparent 1px);
@@ -27,6 +28,50 @@
   cursor: grab;
 }
 .sm-stage.is-dragging, .sm-stage.is-dragging * { cursor: grabbing; }
+
+.sm-region-frame {
+  fill: color-mix(in srgb, var(--sm-paper) 92%, var(--sm-green));
+  stroke: var(--sm-muted);
+  stroke-width: 1.2;
+}
+.sm-region.is-selected .sm-region-frame { stroke: var(--sm-green); stroke-width: 2; }
+.sm-entity-port {
+  fill: var(--sm-surface);
+  stroke: var(--sm-green);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  pointer-events: none;
+  cursor: crosshair;
+}
+:is(.sm-entity, .sm-region):is(:hover, :focus-visible) .sm-entity-port,
+.sm-stage[data-port-linking] .sm-entity-port {
+  opacity: 1;
+  pointer-events: all;
+}
+.sm-entity-port:hover { fill: var(--sm-green); }
+.sm-description-tooltip {
+  --sm-tooltip-half: min(9rem, calc(50% - 8px));
+  position: absolute;
+  z-index: 5;
+  left: clamp(calc(8px + var(--sm-tooltip-half)), var(--sm-hover-x), calc(100% - 8px - var(--sm-tooltip-half)));
+  bottom: calc(100% - var(--sm-hover-y) + 14px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(18rem, calc(100% - 16px));
+  max-height: min(7rem, 28%);
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 6px 9px;
+  border: 1px solid var(--sm-muted);
+  border-radius: 7px;
+  background: var(--sm-surface);
+  color: var(--sm-ink);
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+.sm-description-tooltip.is-below { top: calc(var(--sm-hover-y) + 16px); bottom: auto; }
 
 .sm-item { cursor: pointer; outline: none; }
 .sm-item > g { pointer-events: bounding-box; }

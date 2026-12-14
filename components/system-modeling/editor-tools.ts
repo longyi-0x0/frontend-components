@@ -29,11 +29,11 @@ export function eligibleEndpoints(model: SystemModel, tool: ConnectionTool): { s
   return { start: ids, end: ids };
 }
 
-export function placementEdit(tool: PlacementTool, id: string, name: string, point: Point, owner?: StructureOwner): {
+export function placementEdit(tool: PlacementTool, id: string, name: string, point: Point, owner?: StructureOwner, parentId?: string): {
   edit: ModelingItemEdit; selection: ModelingSelection;
 } {
   if (tool === "entity") return {
-    edit: { collection: "entities", id, value: { id, name }, position: { view: "structure", point } },
+    edit: { collection: "entities", id, value: { id, name, ...(parentId && { parentId }) }, position: { view: "structure", point } },
     selection: { type: "entity", id }
   };
   if (tool === "source" || tool === "sink") return {

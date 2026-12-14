@@ -1,4 +1,5 @@
 import type { DiagramLayout, ModelingLayouts, ModelingView, Point, SystemModel } from "./model";
+import { entityHierarchy } from "./entity-hierarchy";
 
 export const modelingCollections = [
   "entities", "connections", "variables", "boundaries", "flows", "dependencies", "influences", "loops", "parameters"
@@ -50,8 +51,10 @@ export function applyModelingPositions(layouts: ModelingLayouts, edit: ModelingE
 }
 
 export function reconcileModelingLayouts(model: SystemModel, layouts: ModelingLayouts): ModelingLayouts {
+  const { ordered } = entityHierarchy(model.entities);
+  const parentIds = new Map(ordered.map(entity => [entity.id, entity.parentId]));
   const structureNodes = [
-    ...model.entities.map(entity => entity.id),
+    ...ordered.map(entity => entity.id),
     ...model.connections.filter(connection => connection.participantIds.length > 2).map(connection => connection.id)
   ];
   const variableNodes = [...model.variables, ...model.boundaries, ...model.loops].map(item => item.id);
@@ -67,10 +70,18 @@ export function reconcileModelingLayouts(model: SystemModel, layouts: ModelingLa
     let next = 0;
     for (const id of ids) {
       if (Object.hasOwn(nodes, id)) continue;
+      const parentId = view === "structure" ? parentIds.get(id) : undefined;
+      const parent = parentId ? nodes[parentId] : undefined;
+      let slot = 0;
       let point: Point;
       do {
-        point = { x: next % 4 * 240, y: Math.floor(next / 4) * 170 };
-        next++;
+        if (parent) {
+          point = { x: parent.x + slot % 3 * 235, y: parent.y + (Math.floor(slot / 3) + 1) * 155 };
+          slot++;
+        } else {
+          point = { x: next % 4 * 240, y: Math.floor(next / 4) * 170 };
+          next++;
+        }
       } while (occupied.some(node => Math.abs(point.x - node.x) < 210 && Math.abs(point.y - node.y) < 145));
       nodes[id] = point;
       occupied.push(point);
