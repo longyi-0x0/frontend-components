@@ -67,7 +67,7 @@ const meta = {
   component: ConversationTurnNavigator,
   args: {
     items,
-    visibleIds: ["verify", "handoff"],
+    visibleIds: [],
     onSelect: () => {}
   },
   argTypes: {
