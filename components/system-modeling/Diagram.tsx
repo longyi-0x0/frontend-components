@@ -1,5 +1,5 @@
 import React, { useId, type CSSProperties, type ReactNode } from "react";
-import { between, binaryConnectionGeometry, edgeGeometry, portPoint, valveSegments, type DiagramScene, type Shape } from "./geometry";
+import { between, edgeGeometry, portPoint, REGION_RADIUS, valveSegments, type DiagramScene, type Shape } from "./geometry";
 import { formatValue, variableLabels, type DiagramLayout, type ModelingSelection, type ModelingView, type Point, type Port, type SystemModel } from "./model";
 import { OwnerGuide } from "./OwnerGuide";
 import { sameOwner, type NamedOwner } from "./ownership";
@@ -17,6 +17,8 @@ type DiagramProps = {
   scale: number;
   transferOrigins?: ReadonlyMap<string, Point>;
   onSelect?: (selection: ModelingSelection) => void;
+  onToggleEntity?: (id: string) => void;
+  connectRegions?: boolean;
   editable?: boolean;
   showEntityPorts?: boolean;
   resizeStructureBoundaries?: boolean;
@@ -90,10 +92,11 @@ function EntityPorts({ id, shape, scale }: { id: string; shape: Shape; scale: nu
   </g>;
 }
 
-export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, editable, showEntityPorts,
+export function Diagram({ model, view, layout, scene, selection, owner, loopProgress, scale, transferOrigins, onSelect, onToggleEntity, connectRegions, editable, showEntityPorts,
   resizeStructureBoundaries, loopSteps }: DiagramProps) {
   const marker = useId();
   const { shapes, connections, regions } = scene;
+  const participants = selection?.type === "connection" ? scene.structureLinks.get(selection.id)?.participants : undefined;
   const isSelected = (type: ModelingSelection["type"], id: string) => selection?.type === type && selection.id === id;
   const activeLoop = loopProgress && model.loops.find(loop => loop.id === loopProgress.id);
   const loopEdges = activeLoop
@@ -123,23 +126,23 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
       {[...regions].reverse().map(([id, region]) => (
         <g key={id} className={`sm-region${isSelected("entity", id) ? " is-selected" : ""}`}>
           <rect className="sm-region-frame" data-region-id={id} x={region.x - region.width / 2}
-            y={region.y - region.height / 2} width={region.width} height={region.height} rx="12" />
+            onClick={connectRegions ? () => onSelect?.({ type: "entity", id }) : undefined}
+            y={region.y - region.height / 2} width={region.width} height={region.height} rx={REGION_RADIUS} />
           {showEntityPorts && <EntityPorts id={id} shape={region} scale={scale}/>}
         </g>
       ))}
 
       {view === "structure" && model.connections.map(connection => {
-        const ids = connection.participantIds;
-        const hub = connections.get(connection.id);
+        const link = scene.structureLinks.get(connection.id);
+        if (!link) return null;
         const active = isSelected("connection", connection.id);
-        if (ids.length === 2) {
-          const link = binaryConnectionGeometry(connection, layout, scene);
-          if (!link) return null;
+        if (link.label) {
+          const [path] = link.paths;
           const width = Math.max(75, Math.min(connection.name.length, nameLength) * 12 + 19);
           return (
             <Item key={connection.id} id={connection.id} type="connection" name={connection.name} active={active} onSelect={onSelect} className="sm-relation">
-              <path d={link.path} className="sm-relation-line"/>
-              <path d={link.path} className="sm-hit-line"/>
+              <path d={path} className="sm-relation-line"/>
+              <path d={path} className="sm-hit-line"/>
               <g transform={`translate(${link.label.x} ${link.label.y})`}>
                 <rect className="sm-outline" x={-width / 2} y="-12" width={width} height="24" rx="7"/>
                 <text className="sm-edge-name" textAnchor="middle" y="4">{label(connection.name, nameLength)}</text>
@@ -147,19 +150,13 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
             </Item>
           );
         }
-        if (!hub) return null;
-        return ids.map(id => {
-          const from = shapes.get(id);
-          if (!from) return null;
-          const geometry = edgeGeometry(from, hub, layout.routes?.[`${connection.id}/${id}`]);
-          return (
-            <g key={`${connection.id}/${id}`} className={`sm-relation sm-relation-spoke ${active ? "is-selected" : ""}`}
-              data-diagram-item="" data-item-id={connection.id} data-item-type="connection" onClick={() => onSelect?.({ type: "connection", id: connection.id })}>
-              <path d={geometry.path} className="sm-relation-line"/>
-              <path d={geometry.path} className="sm-hit-line"/>
-            </g>
-          );
-        });
+        return <g key={connection.id} className={`sm-relation sm-relation-spoke ${active ? "is-selected" : ""}`}
+          data-diagram-item="" data-item-id={connection.id} data-item-type="connection" onClick={() => onSelect?.({ type: "connection", id: connection.id })}>
+          {link.paths.map((path, index) => <React.Fragment key={index}>
+            <path d={path} className="sm-relation-line"/>
+            <path d={path} className="sm-hit-line"/>
+          </React.Fragment>)}
+        </g>;
       })}
 
       {view !== "structure" && <g className="sm-variable-edges">
@@ -237,29 +234,41 @@ export function Diagram({ model, view, layout, scene, selection, owner, loopProg
       {view === "structure" && model.entities.map(entity => {
         const shape = shapes.get(entity.id);
         if (!shape) return null;
-        const relation = selection?.type === "connection"
-          ? model.connections.find(item => item.id === selection.id)
-          : undefined;
-        const participating = relation?.participantIds.includes(entity.id);
+        const participating = participants?.has(entity.id);
         const region = regions.has(entity.id);
+        const group = scene.collapsible.has(entity.id);
+        const toggle = group && onToggleEntity ? () => onToggleEntity(entity.id) : undefined;
         const displayedName = label(entity.name, 7);
         return (
-          <Item key={entity.id} id={entity.id} type="entity" name={entity.name} active={isSelected("entity", entity.id)}
-            move onSelect={onSelect} showTitle={!entity.description?.trim()} className={`sm-entity ${participating ? "is-participant" : ""}`}>
-            {region ? <g transform={`translate(${shape.x} ${shape.y})`}>
-              <rect className="sm-outline" x="-77" y="-16" width="154" height="32" rx="7"/>
-              <path className="sm-emblem-icon" d="M-66 -5h12v10h-12z M-62 -5v-3h12v10h-4"/>
-              <text className="sm-node-name" x="-43" y="5">{label(entity.name, 9)}</text>
-            </g> : <g transform={`translate(${shape.x} ${shape.y})`}>
-              <rect className="sm-outline" x="-77" y="-34" width="154" height="68" rx="9"/>
-              <rect className="sm-entity-emblem" x="-63" y="-13" width="26" height="26" rx="6"/>
-              <path className="sm-emblem-icon" d="m-57 -2 7-4 7 4-7 4-7-4Zm0 4 7 4 7-4"/>
-              <text className="sm-node-name" x="-27" y={entity.category && unitVisible ? -2 : 5}>{displayedName}</text>
-              {entity.category && unitVisible && <text className="sm-node-caption" x="-27" y="17">{label(entity.category, 8)}</text>}
-              {expandedLabels && displayedName !== entity.name && <ZoomLabel lines={[entity.name]} y={-46}/>}
+          <React.Fragment key={entity.id}>
+            <Item id={entity.id} type="entity" name={entity.name} active={isSelected("entity", entity.id)}
+              move onSelect={onSelect} showTitle={!entity.description?.trim()} className={`sm-entity ${participating ? "is-participant" : ""}`}>
+              {group ? <g transform={`translate(${shape.x} ${shape.y})`}>
+                <rect className="sm-outline" x="-77" y="-16" width="154" height="32" rx="7"/>
+                <text className="sm-node-name" x="-45" y="5">{displayedName}</text>
+              </g> : <g transform={`translate(${shape.x} ${shape.y})`}>
+                <rect className="sm-outline" x="-77" y="-34" width="154" height="68" rx="9"/>
+                <rect className="sm-entity-emblem" x="-63" y="-13" width="26" height="26" rx="6"/>
+                <path className="sm-emblem-icon" d="m-57 -2 7-4 7 4-7 4-7-4Zm0 4 7 4 7-4"/>
+                <text className="sm-node-name" x="-27" y={entity.category && unitVisible ? -2 : 5}>{displayedName}</text>
+                {entity.category && unitVisible && <text className="sm-node-caption" x="-27" y="17">{label(entity.category, 8)}</text>}
+                {expandedLabels && displayedName !== entity.name && <ZoomLabel lines={[entity.name]} y={-46}/>}
+              </g>}
+              {showEntityPorts && !region && <EntityPorts id={entity.id} shape={shape} scale={scale}/>}
+            </Item>
+            {group && <g transform={`translate(${shape.x - 61} ${shape.y})`} className="sm-entity-toggle"
+              data-entity-toggle={toggle ? entity.id : undefined} role={toggle ? "button" : undefined}
+              tabIndex={toggle ? 0 : undefined} aria-hidden={toggle ? undefined : true} aria-expanded={toggle ? region : undefined}
+              aria-label={toggle ? `${region ? "折叠" : "展开"}${entity.name}` : undefined}
+              onClick={toggle} onKeyDown={toggle && (event => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                if (!event.repeat) toggle();
+              })}>
+              <rect x="-12" y="-12" width="24" height="24" rx="5"/>
+              <path d={region ? "m-4 -2 4 4 4-4" : "m-2 -4 4 4-4 4"}/>
             </g>}
-            {showEntityPorts && !region && <EntityPorts id={entity.id} shape={shape} scale={scale}/>}
-          </Item>
+          </React.Fragment>
         );
       })}
 

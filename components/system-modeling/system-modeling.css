@@ -35,6 +35,13 @@
   stroke-width: 1.2;
 }
 .sm-region.is-selected .sm-region-frame { stroke: var(--sm-green); stroke-width: 2; }
+.sm-stage[data-mode="connect"] .sm-region-frame { cursor: crosshair; }
+.sm-entity-toggle { pointer-events: none; outline: none; }
+.sm-entity-toggle[data-entity-toggle] { pointer-events: all; cursor: pointer; }
+.sm-entity-toggle rect { fill: transparent; }
+.sm-entity-toggle:is(:hover, :focus-visible) rect { fill: color-mix(in srgb, var(--sm-surface) 85%, var(--sm-green)); }
+.sm-entity-toggle:focus-visible rect { stroke: var(--sm-green); stroke-width: 1.5; }
+.sm-entity-toggle path { fill: none; stroke: var(--sm-green); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .sm-system-boundary-frame, .sm-system-boundary-draft {
   fill: none;
   stroke: var(--sm-muted);
@@ -131,6 +138,8 @@
 .sm-dependency { stroke: #7d897f; stroke-width: 1.25; stroke-dasharray: 4 5; }
 
 .sm-relation { cursor: pointer; }
+.sm-stage:is([data-mode="connect"], [data-port-linking]) .sm-relation,
+.sm-stage:is([data-mode="connect"], [data-port-linking]) .sm-relation * { pointer-events: none; }
 .sm-relation-line { stroke: #86958a; stroke-width: 1.45; }
 .sm-relation-spoke .sm-relation-line { stroke: #6e8978; stroke-width: 1.65; }
 .sm-relation:is(:hover, .is-selected) .sm-relation-line { stroke: var(--sm-green-deep); stroke-width: 2.5; }

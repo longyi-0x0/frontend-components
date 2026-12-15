@@ -1,4 +1,5 @@
-import React, { useState, type FormEvent } from "react";
+import React, { useState, type FormEvent, type ReactNode } from "react";
+import { Trash2 } from "lucide-react";
 import { modelingItemId, type ModelingCollection, type ModelingEdit } from "./editor-model";
 import { variableLabels, type SystemModel } from "./model";
 import { descendantIds } from "./entity-hierarchy";
@@ -53,9 +54,9 @@ function fieldsFor(model: SystemModel, collection: EditorCollection, item: Recor
     case "structureBoundaries": return [nameField];
     case "entities": {
       const descendants = descendantIds(model.entities, currentId);
-      return [...named, { name: "category", label: "类别" },
+      return [nameField, { name: "category", label: "类别" },
         { name: "parentId", label: "上级要素", type: "select", emptyLabel: "顶层要素",
-          options: namedOptions(model.entities.filter(entity => !descendants.has(entity.id))) }];
+          options: namedOptions(model.entities.filter(entity => !descendants.has(entity.id))) }, descriptionField];
     }
     case "connections": return [...named, ordered("participantIds", "参与实体", namedOptions(model.entities)),
       { name: "properties", label: "属性", type: "properties" }];
@@ -163,29 +164,35 @@ function FormField({ field, initial }: { field: Field; initial: unknown }) {
   if (type === "parameter") return <ParameterField field={field} initial={initial} />;
   if (type === "checkbox") return <label className="sme-row"><input type="checkbox" name={name} defaultChecked={initial === true} /> {label}</label>;
   const text = String(initial ?? "");
-  return <label className="sme-field">
+  return <label className="sme-field" data-field={name}>
     <span>{label}</span>
     {options ? <select name={name} required={required} defaultValue={type === "owner" && initial ? JSON.stringify(initial) : text}>
       <option value="">{field.emptyLabel ?? "请选择…"}</option>
       {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
     </select> : type === "textarea" ? <textarea name={name} rows={2} defaultValue={text} />
-      : <input name={name} required={required} type={type ?? "text"} step={type === "number" ? "any" : undefined} defaultValue={text} />}
+      : <input name={name} required={required} type={type ?? "text"} step={type === "number" ? "any" : undefined}
+        placeholder={name === "category" ? "未填写" : undefined} defaultValue={text} />}
   </label>;
 }
 
-export function ModelForm({ model, collection, id, item, draft, onEdit, onDone, onCancel }: {
+export function ModelForm({ model, collection, id, item, draft, formId, nameInHeader, onEdit, onDone, onCancel, onDelete, actions }: {
   model: SystemModel;
   collection: EditorCollection;
   id: string;
   item: Record<string, unknown> | undefined;
   draft?: Record<string, unknown>;
+  formId: string;
+  nameInHeader: boolean;
   onEdit: (edit: ModelingEdit) => void;
   onDone: (id: string) => void;
   onCancel: () => void;
+  onDelete?: () => void;
+  actions?: ReactNode;
 }) {
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const fields = fieldsFor(model, collection, item, id);
+  const primary = fields.filter(field => !field.advanced && (!nameInHeader || field.name !== nameField.name));
   const advanced = fields.filter(field => field.advanced);
   const renderField = (field: Field) => <FormField key={field.name} field={field} initial={(item ?? draft)?.[field.name]} />;
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -210,22 +217,29 @@ export function ModelForm({ model, collection, id, item, draft, onEdit, onDone, 
   function deleteItem() {
     if (!confirmDelete) return setConfirmDelete(true);
     try {
-      onEdit({ collection, id, value: null });
+      if (onDelete) onDelete();
+      else onEdit({ collection, id, value: null });
       onCancel();
     } catch (issue) {
       setConfirmDelete(false);
       setError(issue instanceof Error ? issue.message : String(issue));
     }
   }
-  return <form className="sme-form" onSubmit={submit}>
-    {fields.filter(field => !field.advanced).map(renderField)}
-    {advanced.length > 0 && <details className="sme-form-advanced"><summary>更多属性</summary><div>{advanced.map(renderField)}</div></details>}
-    {error && <div className="sme-error" role="alert">{error}</div>}
-    <div className="sme-row">
-      <button type="submit" className="sme-primary">{item ? "应用" : "添加"}</button>
-      {item && collection !== "model" && <button type="button" className="sme-delete" onClick={deleteItem}>
-        {confirmDelete ? "确认删除" : "删除"}
+  return <form id={formId} className="sme-form" onSubmit={submit}>
+    {(primary.length > 0 || advanced.length > 0 || error) && <div className="sme-form-body">
+      {primary.map(renderField)}
+      {advanced.length > 0 && <details className="sme-form-advanced"><summary>更多属性</summary><div>{advanced.map(renderField)}</div></details>}
+      {error && <div className="sme-error" role="alert">{error}</div>}
+    </div>}
+    <div className="sme-form-footer">
+      {item && collection !== "model" && <button type="button" className="sme-delete" aria-label={confirmDelete ? "确认删除" : "删除"}
+        title={confirmDelete ? undefined : "删除"} data-confirm={confirmDelete} onClick={deleteItem}>
+        <Trash2 size={15} aria-hidden="true" />{confirmDelete && "确认删除"}
       </button>}
+      <div className="sme-form-actions">
+        {actions}
+        <button type="submit" className="sme-primary">{item ? "应用" : "添加"}</button>
+      </div>
     </div>
   </form>;
 }

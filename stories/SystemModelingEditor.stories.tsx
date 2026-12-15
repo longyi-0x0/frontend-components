@@ -53,11 +53,18 @@ export const NestedStructure: Story = {
         { id: "reservoir", name: "水库", parentId: "utility", description: "调节季节用水波动。" },
         { id: "gate", name: "出水闸", parentId: "reservoir" },
         { id: "city", name: "用水户" },
+        { id: "station", name: "监测站" },
       ],
-      connections: [{ id: "supply", name: "供水", participantIds: ["utility", "city"] }],
+      connections: [
+        { id: "supply", name: "供水", participantIds: ["utility", "city"] },
+        { id: "monitoring", name: "流量监测", participantIds: ["gate", "station"] },
+      ],
     },
     layouts: {
-      structure: { nodes: { utility: { x: -220, y: -165 }, reservoir: { x: -185, y: -50 }, gate: { x: -150, y: 70 }, city: { x: 250, y: 35 } } },
+      structure: { nodes: {
+        utility: { x: -220, y: -165 }, reservoir: { x: -185, y: -50 }, gate: { x: -150, y: 70 },
+        city: { x: 250, y: -85 }, station: { x: 250, y: 116 },
+      } },
       variables: { nodes: {} },
     },
   },

@@ -1,9 +1,9 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Diagram, type LoopProgress } from "./Diagram";
-import { binaryConnectionGeometry, diagramScene, edgeGeometry, type DiagramScene, type Shape } from "./geometry";
+import { diagramScene, edgeGeometry, structureEndpoint, type DiagramScene, type Shape } from "./geometry";
 import { descendantIds } from "./entity-hierarchy";
 import { normalizeLayouts, type DiagramLayout, type ModelingLayouts, type ModelingLayoutsInput, type ModelingSelection, type ModelingView, type ModelingViewInput, type Point, type Port, type SystemModel } from "./model";
-import { selectionOwner, structureAnchors } from "./ownership";
+import { selectionOwner } from "./ownership";
 import "./system-modeling.css";
 
 type LayoutProps =
@@ -16,6 +16,8 @@ export type SystemModelingCanvasProps = LayoutProps & {
   initialView?: ModelingViewInput;
   /** Multiplier applied to the fitted scale. Defaults to 1. */
   zoom?: number;
+  /** Change this value to refit the canvas around the visible items. */
+  fitRevision?: number;
   selection?: ModelingSelection | null;
   initialSelection?: ModelingSelection | null;
   onSelectionChange?: (selection: ModelingSelection | null) => void;
@@ -36,7 +38,7 @@ type CanvasEditing = {
   onCreateEntity?: (point: Point, viewport: Point, parentId?: string) => void;
   onConnectPorts?: (from: string, to: string, fromPort: Port, toPort?: Port) => void;
   onBoundaryChange?: (box: Shape, id?: string) => void;
-  renderSelection?: (anchor: Point) => ReactNode;
+  renderSelection?: (anchor: SelectionAnchor, viewport: Size) => ReactNode;
 };
 
 type Frame = { center: Point; scale: number };
@@ -44,6 +46,7 @@ type Camera = Point & { scale: number };
 type DrawnView = { view: ModelingView; layout: DiagramLayout; scene: DiagramScene; camera: Camera };
 type OwnershipTransition = { from: DrawnView; to: ModelingView };
 type Size = { width: number; height: number };
+type SelectionAnchor = Point & { width?: number; height?: number };
 type NodePosition = { id: string; view: ModelingView; point: Point; descendants?: ReadonlySet<string> };
 type WireEnd = { id: string; port?: Port; type?: string };
 type BoundaryGesture = { pointer: number; start: Point; resizeId?: string };
@@ -76,17 +79,14 @@ function boundaryBox(start: Point, end: Point, resizing: boolean): Shape {
   return { x: (start.x + x) / 2, y: (start.y + y) / 2, width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
 }
 
-function selectionAnchor(model: SystemModel, drawn: DrawnView, selection: ModelingSelection | null): Point | undefined {
+function selectionAnchor(drawn: DrawnView, selection: ModelingSelection | null): SelectionAnchor | undefined {
   if (!selection) return;
   const { id, type } = selection;
   const { scene, layout } = drawn;
   const shape = scene.shapes.get(id) ?? scene.connections.get(id);
-  if (shape) return { x: shape.x, y: shape.y + shape.height / 2 };
+  if (shape) return { x: shape.x, y: shape.y + shape.height / 2, width: shape.width, height: shape.height };
   if (type === "loop" && drawn.view === "variables") return layout.nodes[id];
-  if (type === "connection" && drawn.view === "structure") {
-    const relation = model.connections.find(item => item.id === id);
-    return relation && binaryConnectionGeometry(relation, layout, scene)?.label;
-  }
+  if (type === "connection" && drawn.view === "structure") return scene.structureLinks.get(id)?.label;
   const edge = scene.variableLinks.find(link => link.dependency?.id === id || link.influence?.id === id);
   const from = edge && scene.shapes.get(edge.from);
   const to = edge && scene.shapes.get(edge.to);
@@ -113,12 +113,14 @@ function cameraTransform(camera: Camera) {
 }
 
 function variableOrigins(model: SystemModel, structure: DrawnView, variables: DrawnView) {
-  const anchors = structureAnchors(model, structure.scene, structure.layout);
+  const { scene } = structure;
   const origins = new Map<string, Point>();
   const from = structure.camera;
   const to = variables.camera;
   for (const variable of model.variables) {
-    const anchor = anchors[variable.owner.type].get(variable.owner.id);
+    const { type, id } = variable.owner;
+    const anchor = type === "entity" ? scene.shapes.get(scene.visibleEntities.get(id) ?? id)
+      : scene.connections.get(id) ?? scene.structureLinks.get(id)?.label;
     if (!anchor || !variables.scene.shapes.has(variable.id)) continue;
     origins.set(variable.id, {
       x: (from.x + anchor.x * from.scale - to.x) / to.scale,
@@ -151,13 +153,14 @@ export function SystemModelingCanvas(props: SystemModelingCanvasProps) {
 
 function ModelingCanvas({
   model, layouts: controlledLayouts, initialLayouts, view: controlledView, initialView = "variables",
-  zoom = 1, selection: controlledSelection, initialSelection = null, onSelectionChange, onLayoutsChange, editing, className
+  zoom = 1, fitRevision, selection: controlledSelection, initialSelection = null, onSelectionChange, onLayoutsChange, editing, className
 }: SystemModelingCanvasProps) {
   const [localLayouts, setLocalLayouts] = useState(() => normalizeLayouts(
     controlledLayouts === undefined ? initialLayouts : initialLayouts ?? controlledLayouts
   ));
   const [startingView] = useState(initialView);
   const [localSelection, setLocalSelection] = useState(initialSelection);
+  const [collapsedEntities, setCollapsedEntities] = useState<ReadonlySet<string>>(() => new Set());
   const [draft, setDraft] = useState<NodePosition | null>(null);
   const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   const [frames, setFrames] = useState<Partial<Record<ModelingView, Frame>>>({});
@@ -178,7 +181,7 @@ function ModelingCanvas({
   const layouts = useMemo(() => controlledLayouts ? normalizeLayouts(controlledLayouts) : localLayouts, [controlledLayouts, localLayouts]);
   const displayedLayouts = useMemo(() => draft && draft.view === view ? moveNode(layouts, draft) : layouts, [draft, layouts, view]);
   const layout = displayedLayouts[view];
-  const scene = useMemo(() => diagramScene(model, view, layout), [model, view, layout]);
+  const scene = useMemo(() => diagramScene(model, view, layout, collapsedEntities), [model, view, layout, collapsedEntities]);
   const frame = frames[view] ?? fitFrame(scene.bounds, size);
   const scale = Math.max(0.12, Math.min(2.8, frame.scale * zoom));
   const x = size.width / 2 - frame.center.x * scale;
@@ -191,6 +194,8 @@ function ModelingCanvas({
   const activeLoop = view === "variables" && selection?.type === "loop" && layout.nodes[selection.id]
     ? model.loops.find(loop => loop.id === selection.id) : undefined;
   const loopId = activeLoop?.id ?? null;
+
+  useLayoutEffect(() => setFrames({}), [fitRevision]);
 
   useLayoutEffect(() => {
     const element = stage.current;
@@ -242,6 +247,28 @@ function ModelingCanvas({
     onSelectionChange?.(next);
   }
 
+  function toggleEntity(id: string) {
+    setFrames(previous => ({ ...previous, structure: frame }));
+    setHover(null);
+    const collapsed = new Set(collapsedEntities);
+    if (collapsed.delete(id)) {
+      setCollapsedEntities(collapsed);
+      return;
+    }
+    collapsed.add(id);
+    setCollapsedEntities(collapsed);
+    if (selection?.type !== "entity" && selection?.type !== "connection") return;
+    const descendants = descendantIds(model.entities, id);
+    if (selection.type === "entity") {
+      if (selection.id !== id && descendants.has(selection.id)) select(null);
+    } else {
+      const participants = scene.structureLinks.get(selection.id)?.participants;
+      if (participants && (participants.size > 1 || !participants.has(id)) && [...participants].every(participant => descendants.has(participant))) {
+        select(null);
+      }
+    }
+  }
+
   function viewportPoint(event: { clientX: number; clientY: number }) {
     const bounds = stage.current?.getBoundingClientRect();
     return { x: event.clientX - (bounds?.left ?? 0), y: event.clientY - (bounds?.top ?? 0) };
@@ -251,10 +278,7 @@ function ModelingCanvas({
     return { x: (point.x - x) / scale, y: (point.y - y) / scale };
   }
 
-  function wireTarget(event: ReactPointerEvent<SVGSVGElement>): WireEnd | undefined {
-    const stage = event.currentTarget;
-    const hit = stage.ownerDocument.elementFromPoint(event.clientX, event.clientY);
-    if (!stage.contains(hit)) return;
+  function wireItem(hit: Element | null): WireEnd | undefined {
     const port = portTarget(hit);
     if (port) return port;
     const item = diagramTarget(hit);
@@ -264,10 +288,17 @@ function ModelingCanvas({
     if (region) return { id: region, type: "entity" };
   }
 
+  function wireTarget(event: ReactPointerEvent<SVGSVGElement>): WireEnd | undefined {
+    const stage = event.currentTarget;
+    const hit = stage.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    if (stage.contains(hit)) return wireItem(hit);
+  }
+
   function startGesture(event: ReactPointerEvent<SVGSVGElement>) {
     if (transition || (event.button !== 0 && event.button !== 1) || gesture.current) return;
     suppressClick.current = false;
     const element = event.target as Element;
+    if (event.button === 0 && element.closest("[data-entity-toggle]")) return;
     if (event.button === 0 && view === "structure" && editing?.onBoundaryChange) {
       const resizeId = element.getAttribute("data-boundary-resize") ?? undefined;
       const frameToResize = resizeId ? scene.structureBoundaries.get(resizeId) : undefined;
@@ -291,7 +322,7 @@ function ModelingCanvas({
       }
     }
     if (event.button === 0 && editing?.mode === "connect") {
-      const id = diagramTarget(element)?.getAttribute("data-item-id");
+      const id = wireItem(element)?.id;
       if (id && !editing.startId && editing.startIds?.has(id)) wire.current = { pointer: event.pointerId, id, start: viewportPoint(event), dragged: false };
       return;
     }
@@ -304,17 +335,21 @@ function ModelingCanvas({
     gesture.current = {
       pointer: event.pointerId, start: { x: event.clientX, y: event.clientY },
       view, frame, scale, nodeId, nodeStart, moved: false,
-      descendants: view === "structure" && nodeId && scene.regions.has(nodeId) ? descendantIds(model.entities, nodeId) : undefined,
+      descendants: view === "structure" && nodeId && scene.collapsible.has(nodeId) ? descendantIds(model.entities, nodeId) : undefined,
     };
   }
 
   function renderDiagram(drawn: DrawnView, transferOrigins?: ReadonlyMap<string, Point>) {
+    const drawnSelection = drawn.view === "structure" ? structureSelection : selection;
+    const visibleId = drawn.view === "structure" && drawnSelection?.type === "entity" ? drawn.scene.visibleEntities.get(drawnSelection.id) : undefined;
     return <Diagram model={model} view={drawn.view} layout={drawn.layout} scene={drawn.scene}
-      selection={drawn.view === "structure" ? structureSelection : selection} owner={owner}
+      selection={visibleId ? { type: "entity", id: visibleId } : drawnSelection} owner={owner}
       loopProgress={drawn.view === "variables" && loopProgress?.id === loopId ? loopProgress : null}
       scale={drawn.camera.scale} transferOrigins={transferOrigins} editable={Boolean(editing)} loopSteps={editing?.loopSteps}
       showEntityPorts={drawn.view === "structure" && !transition && editing?.mode === "select" && Boolean(editing.onConnectPorts)}
       resizeStructureBoundaries={editing?.mode === "select" && Boolean(editing.onBoundaryChange)}
+      connectRegions={editing?.mode === "connect"}
+      onToggleEntity={!transition && (!editing || editing.mode === "select") ? toggleEntity : undefined}
       onSelect={transition ? undefined : select}/>;
   }
 
@@ -400,15 +435,16 @@ function ModelingCanvas({
   }
 
   const wirePoint = activeWire;
-  const wireOrigin = wirePoint && ((wirePoint.fromPort && scene.regions.get(wirePoint.from)) || scene.shapes.get(wirePoint.from));
+  const endpointShape = (id: string) => view === "structure" ? structureEndpoint(scene, id) : scene.shapes.get(id);
+  const wireOrigin = wirePoint && endpointShape(wirePoint.from);
   const wireTargetItem = wirePoint?.target;
   const wireEnd = wirePoint && wireTargetItem && (wirePoint.fromPort ? wireTargetItem.type === "entity" && wireTargetItem.id !== wirePoint.from
     : editing?.endIds?.has(wireTargetItem.id))
-    ? (wireTargetItem.port && scene.regions.get(wireTargetItem.id)) || scene.shapes.get(wireTargetItem.id) : undefined;
+    ? endpointShape(wireTargetItem.id) : undefined;
   const wireLine = wireOrigin && wirePoint && edgeGeometry(wireOrigin, wireEnd ?? { ...wirePoint.point, width: 0, height: 0 },
     wirePoint.fromPort ? { from: wirePoint.fromPort, to: wireEnd ? wireTargetItem?.port : undefined } : undefined);
   const targets = editing?.mode !== "connect" ? undefined : wireOrigin || editing.startId ? editing.endIds : editing.startIds;
-  const anchor = !transition && !dragging && !boundaryDraft && editing?.renderSelection && selectionAnchor(model, current, selection);
+  const anchor = !transition && !dragging && !boundaryDraft && editing?.renderSelection && selectionAnchor(current, selection);
   const description = view === "structure" && !transition && !dragging && !wirePoint && !boundaryDraft && hover
     ? model.entities.find(entity => entity.id === hover.id)?.description?.trim() : undefined;
 
@@ -438,7 +474,7 @@ function ModelingCanvas({
           const id = item?.getAttribute("data-item-id");
           const type = item?.getAttribute("data-item-type") as ModelingSelection["type"] | null;
           if (id && type) editing.onRename({ type, id });
-          else if (!portTarget(event.target as Element) && editing.onCreateEntity) {
+          else if (!(event.target as Element).closest("[data-entity-toggle]") && !portTarget(event.target as Element) && editing.onCreateEntity) {
             const viewport = viewportPoint(event);
             const parentId = (event.target as Element).closest("[data-region-id]")?.getAttribute("data-region-id") ?? undefined;
             editing.onCreateEntity(worldPoint(viewport), viewport, parentId);
@@ -474,7 +510,7 @@ function ModelingCanvas({
         </g>}
         {!transition && (targets || wireLine) && <g className="sm-wire-preview" transform={cameraTransform(current.camera)} aria-hidden="true">
           {[...(targets ?? [])].map(id => {
-            const shape = scene.shapes.get(id);
+            const shape = scene.shapes.has(id) ? endpointShape(id) : undefined;
             if (!shape) return null;
             const active = id === wirePoint?.target?.id;
             return <rect key={id} className={active ? "sm-wire-target is-active" : "sm-wire-target"}
@@ -489,7 +525,8 @@ function ModelingCanvas({
           "--sm-hover-x": `${hover.point.x}px`,
           "--sm-hover-y": `${hover.point.y}px`,
         } as CSSProperties}>{description}</div>}
-      {anchor && editing?.renderSelection?.({ x: anchor.x * scale + x, y: anchor.y * scale + y })}
+      {anchor && editing?.renderSelection?.({ x: anchor.x * scale + x, y: anchor.y * scale + y,
+        width: (anchor.width ?? 0) * scale, height: (anchor.height ?? 0) * scale }, size)}
     </div>
   );
 }

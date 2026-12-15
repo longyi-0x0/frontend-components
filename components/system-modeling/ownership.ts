@@ -1,5 +1,4 @@
-import { binaryConnectionGeometry, type DiagramScene } from "./geometry";
-import type { DiagramLayout, ModelingSelection, Point, StructureOwner, SystemModel } from "./model";
+import type { ModelingSelection, StructureOwner, SystemModel } from "./model";
 
 export type NamedOwner = StructureOwner & { name: string };
 
@@ -13,13 +12,4 @@ export function selectionOwner(model: SystemModel, selection: ModelingSelection 
 
 export function sameOwner(left: StructureOwner, right: StructureOwner) {
   return left.type === right.type && left.id === right.id;
-}
-
-export function structureAnchors(model: SystemModel, scene: DiagramScene, layout: DiagramLayout) {
-  const relations = new Map<string, Point>(scene.connections);
-  for (const relation of model.connections) {
-    const link = binaryConnectionGeometry(relation, layout, scene);
-    if (link) relations.set(relation.id, link.label);
-  }
-  return { entity: scene.shapes, connection: relations };
 }

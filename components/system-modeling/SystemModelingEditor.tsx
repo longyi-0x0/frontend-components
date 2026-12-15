@@ -1,6 +1,6 @@
-import React, { useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import React, { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowRight, BetweenHorizontalEnd, ChevronDown, CircleDot, Focus, GitBranch, Hand, ListTree, Minus,
-  MousePointer2, Plus, Redo2, Repeat2, Square, SquareDashed, Undo2, X, type LucideIcon } from "lucide-react";
+  MousePointer2, Plus, Redo2, Repeat2, SlidersHorizontal, Square, SquareDashed, Undo2, X, type LucideIcon } from "lucide-react";
 import { SystemModelingCanvas } from "./SystemModelingCanvas";
 import { applyModelingEdit, applyModelingPositions, modelingCollections, modelingItemId, type ModelingEdit } from "./editor-model";
 import { connectEdit, eligibleEndpoints, isConnection, isPlacement, loopEdit, placementEdit, type EditorTool, type PlacementTool } from "./editor-tools";
@@ -83,26 +83,6 @@ function CreateAtPoint({ pending, model, defaultOwner, onCreate, onCancel }: {
   </form>;
 }
 
-function Rename({ name, onSave, onCancel }: { name: string; onSave: (name: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState(name);
-  const finished = useRef(false);
-  function save() {
-    if (finished.current) return;
-    finished.current = true;
-    if (text.trim()) onSave(text.trim());
-    else onCancel();
-  }
-  return <form className="sme-rename sme-surface" onSubmit={event => { event.preventDefault(); save(); }}>
-    <input autoFocus aria-label="名称" value={text} onFocus={event => event.currentTarget.select()} onChange={event => setText(event.target.value)}
-      onBlur={save} onKeyDown={event => {
-        if (event.key !== "Escape") return;
-        finished.current = true;
-        event.stopPropagation();
-        onCancel();
-      }} />
-  </form>;
-}
-
 export type SystemModelingEditorProps = {
   model: SystemModel;
   layouts: ModelingLayouts;
@@ -121,19 +101,28 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
   const [frame, setFrame] = useState(0);
   const [tool, setTool] = useState<EditorTool>("select");
   const [inspector, setInspector] = useState<Inspector | null>(null);
-  const [renaming, setRenaming] = useState(false);
+  const [nameFocusRequest, setNameFocusRequest] = useState(0);
   const [more, setMore] = useState(false);
   const [from, setFrom] = useState<string>();
   const [pending, setPending] = useState<Pending>();
   const [loopSteps, setLoopSteps] = useState<string[]>([]);
   const [error, setError] = useState("");
   const editorRef = useRef<HTMLDivElement>(null);
+  const nameEditor = useRef<HTMLInputElement>(null);
+  const inspectorFormId = useId();
+  useLayoutEffect(() => {
+    if (!nameFocusRequest) return;
+    nameEditor.current?.focus();
+    nameEditor.current?.select();
+  }, [nameFocusRequest]);
   const mainTools: EditorTool[] = view === "structure" ? ["select", "pan", "entity", "relation", "structureBoundary"] : ["select", "pan", "stock", "auxiliary", "pipe", "influence"];
   const extraTools: EditorTool[] = view === "structure" ? [] : ["source", "sink", "dependency", "loop"];
   const endpoints = isConnection(tool) ? eligibleEndpoints(model, tool) : undefined;
   const selectedCollection = selection ? selectionCollections[selection.type] : undefined;
   const selected = selection && selectedCollection ? model[selectedCollection].find(item => modelingItemId(item) === selection.id) : undefined;
   const graphSelection = selected ? selection : null;
+  const canDeleteStructure = graphSelection?.type === "entity" || graphSelection?.type === "connection" || graphSelection?.type === "structureBoundary";
+  const deleteSelection = onDeleteStructure && canDeleteStructure ? () => onDeleteStructure(graphSelection) : undefined;
   const quickLink = view === "structure" && graphSelection?.type === "entity" ? "relation"
     : view === "variables" && selected && "kind" in selected && (selected.kind === "stock" || selected.kind === "source") ? "pipe"
     : view === "variables" && graphSelection?.type === "variable" ? "influence" : undefined;
@@ -158,18 +147,16 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
     setFrom(undefined);
     setPending(undefined);
     setLoopSteps([]);
-    setRenaming(false);
     setMore(false);
     setError("");
     if (next !== "select") setInspector(null);
   }
 
-  function selectItem(next: ModelingSelection | null) {
+  function selectItem(next: ModelingSelection | null, showBoundaryDetails = false) {
     setSelection(next);
-    setRenaming(false);
     const owner = selectionOwner(model, next);
     if (owner) setLastOwner({ type: owner.type, id: owner.id });
-    if (next?.type === "structureBoundary") setInspector(null);
+    if (next?.type === "structureBoundary" && !showBoundaryDetails) setInspector(null);
     else if (next) setInspector({ kind: "item", collection: selectionCollections[next.type], id: next.id, anchored: true });
     else if (inspector?.kind !== "outline") setInspector(null);
   }
@@ -274,13 +261,29 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
   function showDetails(nextCollection: EditorCollection, id: string,
     { draft, back, anchored = inspector?.anchored }: { draft?: Record<string, unknown>; back?: StructureOwner; anchored?: boolean } = {},
   ) {
-    setRenaming(false);
     setInspector({ kind: "item", collection: nextCollection, id, draft, back, anchored });
+  }
+
+  function openSelectionDetails() {
+    if (graphSelection && selectedCollection) showDetails(selectedCollection, graphSelection.id, { anchored: true });
+  }
+
+  function openSelectionParameters() {
+    if (activeOwner) setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id }, anchored: true });
+  }
+
+  function startSelectionLink() {
+    if (!quickLink || !graphSelection) return;
+    chooseTool(quickLink);
+    setFrom(graphSelection.id);
   }
 
   function renderInspector(): ReactNode {
     if (!inspector) return null;
-    const heading = inspector.kind === "outline" ? "模型对象" : inspector.kind === "parameters" ? "参数" : labels[inspector.collection];
+    let heading = "模型对象";
+    let typeLabel: string | undefined;
+    let Icon = ListTree;
+    let editableNameKey: string | undefined;
     let content: ReactNode;
     if (inspector.kind === "outline") {
       content = <><button type="button" className="sme-list-item" onClick={() => showDetails("model", model.id)}>{model.name}</button>
@@ -297,6 +300,9 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
         </details>)}</>;
     } else if (inspector.kind === "parameters") {
       const owner = inspector.owner;
+      heading = itemLabel(model, owner.type === "entity" ? "entities" : "connections", owner.id);
+      typeLabel = owner.type === "entity" ? labels.entities : labels.connections;
+      Icon = SlidersHorizontal;
       const parameters = model.parameters.filter(parameter => parameter.owner.type === owner.type && parameter.owner.id === owner.id);
       content = <>{parameters.map(parameter => <button type="button" key={parameter.id} className="sme-list-item"
         onClick={() => showDetails("parameters", parameter.id, { back: owner })}>{parameter.name}<small>{parameter.defaultValue} {parameter.unit}</small></button>)}
@@ -305,21 +311,39 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
       const { collection, id, draft, back } = inspector;
       const record = collection === "model" ? model : model[collection].find(item => modelingItemId(item) === id);
       const pipe = collection === "variables" && model.flows.find(flow => flow.variableId === id);
+      heading = record ? itemLabel(model, collection, id) : draft && collection === "entities" ? "添加子要素" : draft ? `添加${labels[collection]}` : labels[collection];
+      if (heading !== labels[collection]) typeLabel = labels[collection];
+      Icon = collection === "entities" ? Square : collection === "connections" ? BetweenHorizontalEnd : collection === "parameters" ? SlidersHorizontal : ListTree;
+      if (record && "name" in record) editableNameKey = JSON.stringify([collection, id, record]);
       const restore = () => setInspector(back ? { kind: "parameters", owner: back, anchored: inspector.anchored } : null);
-      content = <>{collection === "entities" && record && <button type="button" className="sme-list-item"
-        onClick={() => showDetails("entities", crypto.randomUUID(), { draft: { parentId: id } })}>添加子要素<Plus size={15} /></button>}
-        {pipe && <button type="button" className="sme-list-item" onClick={() => showDetails("flows", id)}>管线起点与终点<ArrowRight size={14} /></button>}
-        {(record || draft) && <ModelForm key={`${collection}/${id}/${JSON.stringify(record)}`} model={model} collection={collection}
-          id={id} item={record ? { ...record } : undefined} draft={draft} onEdit={commit}
+      const actions = collection === "entities" && record ? <button type="button"
+        onClick={() => showDetails("entities", crypto.randomUUID(), { draft: { parentId: id } })}><Plus size={15} aria-hidden="true" />添加子要素</button>
+        : pipe ? <button type="button" onClick={() => showDetails("flows", id)}>管线端点<ArrowRight size={14} aria-hidden="true" /></button> : undefined;
+      content = (record || draft) && <ModelForm key={`${collection}/${id}/${JSON.stringify(record)}`} model={model} collection={collection}
+          id={id} item={record ? { ...record } : undefined} draft={draft} onEdit={commit} formId={inspectorFormId} nameInHeader={editableNameKey !== undefined}
           onDone={nextId => {
             if (back) restore();
             else if (collection === "entities" && draft) selectItem({ type: "entity", id: nextId });
             else showDetails(collection, nextId);
-          }} onCancel={restore} />}</>;
+          }} onCancel={restore} actions={actions} onDelete={graphSelection?.id === id && selectedCollection === collection ? deleteSelection : undefined} />;
     }
+    const parametersActive = inspector.kind === "parameters" || (inspector.kind === "item" && Boolean(inspector.back));
     return <aside className={`sme-inspector sme-surface${inspector.anchored ? " is-anchored" : ""}`} aria-label={heading}>
-      <div className="sme-inspector-header"><h3>{heading}</h3><ToolButton label="关闭详情" icon={X} onClick={() => setInspector(null)} /></div>
-      {content}
+      <div className="sme-inspector-header">
+        <span className="sme-inspector-icon"><Icon size={17} aria-hidden="true" /></span>
+        <div className="sme-inspector-title">
+          {editableNameKey !== undefined ? <input key={editableNameKey} ref={nameEditor} className="sme-inspector-name"
+            name="name" form={inspectorFormId} aria-label="名称" required pattern={".*\\S.*"} defaultValue={heading} /> : <h3 title={heading}>{heading}</h3>}
+          {typeLabel && <span>{typeLabel}</span>}
+        </div>
+        <ToolButton label="关闭详情" icon={X} onClick={() => setInspector(null)} />
+      </div>
+      {inspector.anchored && (activeOwner || quickLink) && <div className="sme-inspector-nav" role="group" aria-label="选中项操作">
+        <button type="button" aria-pressed={!parametersActive} onClick={openSelectionDetails}>详情</button>
+        {activeOwner && <button type="button" aria-pressed={parametersActive} onClick={openSelectionParameters}>参数</button>}
+        {quickLink && <button type="button" className="sme-inspector-link" onClick={startSelectionLink}><BetweenHorizontalEnd size={15} aria-hidden="true" />连线</button>}
+      </div>}
+      {inspector.kind === "item" ? content : <div className="sme-inspector-list">{content}</div>}
     </aside>;
   }
 
@@ -337,7 +361,7 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
       </div>
     </header>
     <div className="sme-stage">
-      <SystemModelingCanvas key={frame} model={model} layouts={layouts} view={view} zoom={zoom} selection={graphSelection}
+      <SystemModelingCanvas fitRevision={frame} model={model} layouts={layouts} view={view} zoom={zoom} selection={graphSelection}
         onSelectionChange={canvasSelection} onLayoutsChange={next => {
           try { onLayoutsChange(next); } catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
         }}
@@ -354,31 +378,38 @@ export function SystemModelingEditor({ model, layouts, onEdit, onLayoutsChange, 
             setPending({ kind: "placement", tool: "entity", point, viewport, parentId });
           } : undefined,
           onRename: next => {
-            const record = model[selectionCollections[next.type]].find(item => modelingItemId(item) === next.id);
-            if (tool === "select" && record && "name" in record) { selectItem(next); setRenaming(true); }
+            const collection = selectionCollections[next.type];
+            const record = model[collection].find(item => modelingItemId(item) === next.id);
+            if (tool === "select" && record && "name" in record) {
+              selectItem(next, true);
+              setNameFocusRequest(request => request + 1);
+            }
           },
-          renderSelection: tool === "select" && graphSelection && selected ? anchor => <div className={`sme-anchor${inspector?.anchored && !renaming ? " has-inspector" : ""}`} style={{
-            "--sme-anchor-x": `${anchor.x}px`, "--sme-anchor-y": `${anchor.y}px`
-          } as React.CSSProperties}>
-            {renaming && "name" in selected && selectedCollection ? <Rename key={graphSelection.id} name={selected.name} onCancel={() => setRenaming(false)} onSave={name => {
-              try { if (name !== selected.name) commit({ collection: selectedCollection, id: graphSelection.id, value: { ...selected, name } }); }
-              catch (issue) { setError(issue instanceof Error ? issue.message : String(issue)); }
-              setRenaming(false);
-              editorRef.current?.focus();
-            }} /> : <div className="sme-quick sme-surface" role="group" aria-label="选中项操作">
-              {"name" in selected && <button type="button" onClick={() => setRenaming(true)}>重命名</button>}
-              {selectedCollection && graphSelection.type !== "structureBoundary" &&
-                <button type="button" aria-expanded={inspector?.kind === "item" && inspector.anchored === true}
-                onClick={() => showDetails(selectedCollection, graphSelection.id, { anchored: true })}>详情</button>}
-              {activeOwner && <button type="button" onClick={() => setInspector({ kind: "parameters", owner: { type: activeOwner.type, id: activeOwner.id }, anchored: true })}>参数</button>}
-              {quickLink && <button type="button" onClick={() => {
-                chooseTool(quickLink); setFrom(graphSelection.id);
-              }}>连线</button>}
-              {onDeleteStructure && (graphSelection.type === "entity" || graphSelection.type === "connection" || graphSelection.type === "structureBoundary") &&
-                <button type="button" className="sme-delete" onClick={() => onDeleteStructure(graphSelection)}>删除</button>}
-            </div>}
-            {inspector?.anchored && !renaming && renderInspector()}
-          </div> : undefined }} />
+          renderSelection: tool === "select" && graphSelection && selected ? (anchor, viewport) => {
+            const showInspector = inspector?.anchored;
+            const gap = 12;
+            const half = (anchor.width ?? 0) / 2;
+            const right = anchor.x + half + gap;
+            const left = anchor.x - half - gap;
+            const inspectorWidth = 352;
+            const rightFits = right >= gap && viewport.width - right >= inspectorWidth + gap;
+            const leftFits = left <= viewport.width - gap && left >= inspectorWidth + gap;
+            const placement = rightFits ? "right" : leftFits ? "left" : "below";
+            const side = showInspector && placement !== "below";
+            const position = {
+              "--sme-anchor-x": `${side ? placement === "right" ? right : left : anchor.x}px`,
+              "--sme-anchor-y": `${side ? anchor.y - (anchor.height ?? 0) : anchor.y + gap}px`,
+              "--sme-card-width": `${inspectorWidth}px`,
+            } as React.CSSProperties;
+            return <div className={`sme-anchor${showInspector ? " has-inspector" : ""}`} data-placement={showInspector ? placement : undefined} style={position}>
+              {showInspector ? renderInspector() : <div className="sme-quick sme-surface" role="group" aria-label="选中项操作">
+                {selectedCollection && <button type="button" onClick={openSelectionDetails}>详情</button>}
+                {activeOwner && <button type="button" onClick={openSelectionParameters}>参数</button>}
+                {quickLink && <button type="button" onClick={startSelectionLink}>连线</button>}
+                {deleteSelection && <button type="button" className="sme-delete" onClick={deleteSelection}>删除</button>}
+              </div>}
+            </div>;
+          } : undefined }} />
       <div className="sme-tools sme-surface" role="group" aria-label="画板工具">
         {mainTools.map(id => <ToolButton key={id} {...toolItems[id]} pressed={tool === id} text={id !== "select" && id !== "pan"} onClick={() => chooseTool(id)} />)}
         {extraTools.length > 0 && <div className="sme-more">
